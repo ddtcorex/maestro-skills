@@ -80,6 +80,16 @@ describe('maestro-process contract', () => {
         for (const file of walk(skillPath(skill))) expect(statSync(file).size, file).toBeLessThan(MAX_BYTES)
       })
 
+      it('keeps the description a plain YAML scalar: no colon inside an unquoted value', () => {
+        // DSH parses frontmatter with a real YAML parser and silently skips a skill whose
+        // description breaks it; two skills were invisible there until this test existed.
+        const fm = raw().split('---')[1]
+        const line = fm.split('\n').find((l) => l.startsWith('description:'))
+        expect(line, skill).toBeDefined()
+        const value = line!.slice('description:'.length).trim()
+        if (!/^["'|>]/.test(value)) expect(value).not.toMatch(/:\s/)
+      })
+
       it('opens with a size gate that says when the skill does not apply', () => {
         expect(raw()).toMatch(/^## When not to use/im)
       })
