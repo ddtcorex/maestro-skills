@@ -1,6 +1,6 @@
 ---
 name: maestro-tdd
-description: Use when writing or fixing code that has logic: a business rule, a calculation, a price, a date or validation helper, an access check, a parser, or any bug fix, before writing the implementation. Not for templates, styling, config, wiring or generated code.
+description: Use when writing or fixing code that has logic, such as a business rule, a calculation, a price, a date or validation helper, an access check, a parser, or any bug fix, before writing the implementation. Not for templates, styling, config, wiring or generated code.
 compatibility: claude, codex, opencode, copilot, dsh
 ---
 

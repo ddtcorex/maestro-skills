@@ -1,6 +1,6 @@
 ---
 name: maestro-brainstorming
-description: Use when a request adds a feature or changes behaviour and something that would change what gets built is still open: who it is for, why, or which of several approaches. Not for a typo, a one-line fix, a bug, or a request that already says exactly what to do.
+description: Use when a request adds a feature or changes behaviour and something that would change what gets built is still open, such as who it is for, why, or which of several approaches. Not for a typo, a one-line fix, a bug, or a request that already says exactly what to do.
 compatibility: claude, codex, opencode, copilot, dsh
 ---
 
