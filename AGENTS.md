@@ -28,9 +28,8 @@ Specs and plans: active work lives at the meta root, in
 `maestro-harness/docs/specs/` and `maestro-harness/docs/plans/`, named
 `YYYY-MM-DD-maestro-skills-<name>.md`. Plans are transient and deleted once the
 batch ships. Once shipped, this repo commits the design record under
-`docs/superpowers/{specs,plans}/`, as the meta-root `AGENTS.md` states. That
-`docs/` directory does not exist in this checkout yet; create it with the first
-record you commit, and never create it for in-progress work. Describe durable
+`docs/specs/`, as the meta-root `AGENTS.md` states, and a plan joins it only
+when it is worth keeping. Never commit in-progress work there. Describe durable
 outcomes in the PR description as well.
 
 ## Git workflow
