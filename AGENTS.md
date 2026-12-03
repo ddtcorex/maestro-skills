@@ -19,10 +19,10 @@ Every change to this repository MUST follow these three phases, in order:
 
 Do not skip ahead to implementation or commit while a task's tests are red.
 
-The process skills that automate these phases (`brainstorming`, `writing-plans`,
-`executing-plans` and the like) are **not shipped here** since v5. Install a
-process-skill library into your own agent if you want them, or follow the phases by
-hand: the phases, not the tooling, are what this repository requires.
+The `maestro-process` plugin ships trimmed skills for these phases
+(`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`). Using
+them is optional: follow the phases by hand or with any process-skill library,
+because the phases, not the tooling, are what this repository requires.
 
 Specs and plans: active work lives at the meta root, in
 `maestro-harness/docs/specs/` and `maestro-harness/docs/plans/`, named
@@ -45,8 +45,8 @@ outcomes in the PR description as well.
 
 A dual-ecosystem plugin (`maestro-skills`, npm `@ddtcorex/maestro-skills`)
 bundling the Magento 2, Govard and web framework domain skills written here,
-split into one plugin per area (`src/areas.ts`). It carries no process-skill library: the forked process skills
-were removed in v5, so contributors install their own process skills. Distributed via self-listing marketplaces for both
+split into one plugin per area (`src/areas.ts`). It carries one small process area, `maestro-process` (four skills trimmed from a third-party MIT process library, no upstream tracking, see its
+`THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. Distributed via self-listing marketplaces for both
 Claude Code and Codex CLI, and as a DeepSeek Harness Cordis plugin. There is no
 application code beyond `src/` (the Cordis plugin); `tests/` is a vitest suite
 that guards the packaged skill catalog and the plugin's own contracts, and

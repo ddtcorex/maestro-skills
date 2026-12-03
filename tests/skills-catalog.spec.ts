@@ -40,10 +40,10 @@ describe('skills catalog', () => {
     for (const name of FORMERLY_FORKED) expect(entries, name).not.toContain(name)
   })
 
-  it('mentions the superpowers fork nowhere outside CHANGELOG', () => {
+  it('mentions the superpowers fork nowhere outside CHANGELOG and the maestro-process notice', () => {
     let out = ''
     try {
-      out = execFileSync('git', ['grep', '-l', '-i', '-E', 'obra/superpowers|sync-superpowers|superpowers (process|fork|library|methodology|workflow\\))', '--', '.', ':!CHANGELOG.md', ':!tests/skills-catalog.spec.ts'], { encoding: 'utf8' }).trim()
+      out = execFileSync('git', ['grep', '-l', '-i', '-E', 'obra/superpowers|sync-superpowers|superpowers (process|fork|library|methodology|workflow\\))', '--', '.', ':!CHANGELOG.md', ':!tests/skills-catalog.spec.ts', ':!plugins/maestro-process/THIRD-PARTY-NOTICES.md', ':!tests/process-contract.spec.ts'], { encoding: 'utf8' }).trim()
     } catch (e) {
       if ((e as { status?: number }).status !== 1) throw e // exit 1 means no match
     }

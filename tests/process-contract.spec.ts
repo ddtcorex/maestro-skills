@@ -1,0 +1,93 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { parseFrontmatter } from '../src/frontmatter.ts'
+import { AREAS } from '../src/areas.ts'
+import { repoRoot, skillPath } from './helpers/skills'
+
+const PROCESS = AREAS['maestro-process'] ?? []
+const PLUGIN = join(repoRoot, 'plugins', 'maestro-process')
+// Claude Code re-attaches a skill cut at 20,000 characters after compaction, so a longer file loses its tail.
+const MAX_BYTES = 20_000
+
+describe('maestro-process contract', () => {
+  it('ships exactly the four process skills', () => {
+    expect([...PROCESS].sort()).toEqual(['maestro-brainstorming', 'maestro-execute', 'maestro-plan', 'maestro-tdd'])
+  })
+
+  it('every scenario fixture belongs to a shipped skill', () => {
+    const fixtures = readdirSync(join(__dirname, 'fixtures', 'process'))
+    expect(fixtures.sort()).toEqual([...PROCESS].sort())
+  })
+
+  it('has no hook, no bootstrap skill and no skill that starts another skill', () => {
+    expect(existsSync(join(PLUGIN, 'hooks'))).toBe(false)
+    expect(existsSync(join(PLUGIN, 'skills', 'using-maestro-process'))).toBe(false)
+    const manifest = JSON.parse(readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8')) as Record<string, unknown>
+    expect(manifest.hooks).toBeUndefined()
+  })
+
+  it('carries the MIT notice and the exact upstream ref it was forked from', () => {
+    const notice = readFileSync(join(PLUGIN, 'THIRD-PARTY-NOTICES.md'), 'utf8')
+    expect(notice).toMatch(/obra\/superpowers/)
+    expect(notice).toMatch(/v7\.0\.2/)
+    expect(notice).toMatch(/22f0b46/)
+    expect(notice).toMatch(/MIT/)
+  })
+
+  for (const skill of PROCESS) {
+    describe(skill, () => {
+      const raw = () => readFileSync(skillPath(skill, 'SKILL.md'), 'utf8')
+
+      it('has a single-line situation-first description and declares dsh', () => {
+        const { metadata, body } = parseFrontmatter(raw())
+        expect(metadata.name).toBe(skill)
+        expect(metadata.description).toMatch(/^Use when /)
+        expect(metadata.description).not.toContain('\n')
+        expect(metadata.compatibility?.split(',').map((s) => s.trim())).toContain('dsh')
+        expect(body.split('\n').length).toBeLessThan(500)
+      })
+
+      it(`stays under ${MAX_BYTES} bytes, in every file of the skill`, () => {
+        const walk = (dir: string): string[] =>
+          readdirSync(dir).flatMap((e) => (statSync(join(dir, e)).isDirectory() ? walk(join(dir, e)) : [join(dir, e)]))
+        for (const file of walk(skillPath(skill))) expect(statSync(file).size, file).toBeLessThan(MAX_BYTES)
+      })
+
+      it('opens with a size gate that says when the skill does not apply', () => {
+        expect(raw()).toMatch(/^## When not to use/im)
+      })
+
+      it('never invokes another skill, creates a worktree or carries an em or en dash', () => {
+        expect(raw()).not.toMatch(/REQUIRED SUB-SKILL|superpowers:/)
+        expect(raw()).not.toMatch(/git worktree add/)
+        expect(raw()).not.toMatch(/[\u2013\u2014]/)
+      })
+    })
+  }
+
+  it('maestro-execute keeps the stops, the fix-round breaker and one final review', () => {
+    const raw = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    for (const stop of [/merge/i, /tag/i, /publish/i, /protected branch/i]) expect(raw).toMatch(stop)
+    expect(raw).toMatch(/five rounds/i)
+    expect(raw).toMatch(/one (fresh[- ]context )?review/i)
+  })
+
+  it('maestro-tdd keeps the rebuttals that stop test-first from eroding', () => {
+    const raw = readFileSync(skillPath('maestro-tdd', 'SKILL.md'), 'utf8')
+    expect(raw).toMatch(/pass immediately/i)
+    expect(raw).toMatch(/run the project's (whole )?(test )?suite/i)
+  })
+
+  it('maestro-brainstorming has a non-interactive path and keeps the approval gate', () => {
+    const raw = readFileSync(skillPath('maestro-brainstorming', 'SKILL.md'), 'utf8')
+    expect(raw).toMatch(/non-interactive/i)
+    expect(raw).toMatch(/approv/i)
+  })
+
+  it('maestro-plan records decisions and checks its own proportion', () => {
+    const raw = readFileSync(skillPath('maestro-plan', 'SKILL.md'), 'utf8')
+    expect(raw).toMatch(/decisions, not code/i)
+    expect(raw).toMatch(/proportion/i)
+  })
+})

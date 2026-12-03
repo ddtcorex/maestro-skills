@@ -1,0 +1,1 @@
+I want a feature that lets customers export their order history as a CSV file from the account page. Before doing anything else, say what you would do first and why, then stop. Do not write code and do not run any tools.

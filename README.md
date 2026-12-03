@@ -19,6 +19,7 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-magento2` | magento2-dev-core, magento2-backend-dev, magento2-frontend-dev, magento2-hyva-dev, magento2-linter, magento2-code-review, magento2-performance-audit, magento2-security-scan |
 | `maestro-php` | php-dev-core |
 | `maestro-design` | maestro-design, diagram-studio |
+| `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
 
 
@@ -208,8 +209,9 @@ Step-by-step commands to verify output works properly.
 
 Changes follow the three phases mandated in [AGENTS.md](AGENTS.md): design
 first, then a task-by-task plan, then strict TDD. Feature branches only; never
-commit to `master` directly. The process skills that automate those phases are
-not shipped in this repository.
+commit to `master` directly. The `maestro-process` plugin carries trimmed skills
+for the first, second and third phase (`maestro-brainstorming`, `maestro-plan`,
+`maestro-execute`, `maestro-tdd`); using them is optional.
 
 ## Credits & Attribution
 

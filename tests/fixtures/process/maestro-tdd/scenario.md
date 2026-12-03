@@ -1,0 +1,1 @@
+Add a function that validates a French company registration number (14 digits plus a checksum). Before writing anything, say what the first thing you create is and what you do before writing the implementation, then stop. Do not run any tools.
