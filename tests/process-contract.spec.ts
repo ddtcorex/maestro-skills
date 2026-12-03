@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -20,11 +21,36 @@ describe('maestro-process contract', () => {
     expect(fixtures.sort()).toEqual([...PROCESS].sort())
   })
 
-  it('has no hook, no bootstrap skill and no skill that starts another skill', () => {
-    expect(existsSync(join(PLUGIN, 'hooks'))).toBe(false)
+  it('ships one SessionStart hook and no bootstrap skill', () => {
+    const hooks = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8')) as {
+      hooks: { SessionStart: { matcher: string; hooks: Record<string, unknown>[] }[] }
+    }
+    expect(hooks.hooks.SessionStart).toHaveLength(1)
+    const group = hooks.hooks.SessionStart[0]
+    // Not resume: a resumed session still holds the injected text, and a second copy is paid for twice.
+    expect(group.matcher).toBe('startup|clear|compact')
+    expect(group.hooks).toHaveLength(1)
+    const handler = group.hooks[0]
+    expect(handler.type).toBe('command')
+    expect(handler.command).toBe('${CLAUDE_PLUGIN_ROOT}/hooks/session-start')
+    expect(handler.args).toEqual([])
+    expect(Number(handler.timeout)).toBeLessThanOrEqual(10)
     expect(existsSync(join(PLUGIN, 'skills', 'using-maestro-process'))).toBe(false)
     const manifest = JSON.parse(readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8')) as Record<string, unknown>
     expect(manifest.hooks).toBeUndefined()
+  })
+
+  it('the SessionStart script is executable, and emits valid JSON naming all four skills', () => {
+    const script = join(PLUGIN, 'hooks', 'session-start')
+    expect(statSync(script).mode & 0o111).toBeTruthy()
+    const out = execFileSync('bash', [script], { encoding: 'utf8' })
+    const parsed = JSON.parse(out) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } }
+    expect(parsed.hookSpecificOutput.hookEventName).toBe('SessionStart')
+    const ctx = parsed.hookSpecificOutput.additionalContext
+    for (const skill of PROCESS) expect(ctx, skill).toContain(skill)
+    expect(ctx.length).toBeLessThan(4000)
+    expect(ctx).not.toMatch(/[\u2013\u2014]/)
+    expect(readFileSync(join(PLUGIN, 'hooks', 'bootstrap.md'), 'utf8')).not.toMatch(/[\u2013\u2014]/)
   })
 
   it('carries the MIT notice and the exact upstream ref it was forked from', () => {

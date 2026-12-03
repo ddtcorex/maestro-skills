@@ -22,6 +22,8 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
 
+`maestro-process` is the only area with a hook. Its `hooks/hooks.json` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 800 characters) that names the four skills and when each applies. Claude Code adds that text to the session context; DSH does not run plugin hooks, so on DSH the same four names must be listed in the agent instructions.
+
 
 ```
 maestro-skills/
