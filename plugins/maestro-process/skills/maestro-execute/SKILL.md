@@ -29,6 +29,8 @@ Execute the plan yourself, in this session: no implementer agent per task, no re
 4. The plan is wrong (a step contradicts the design, an interface does not match): make the smallest change the design allows, put `Ruling: <what> / <why> / <cost if wrong>` in the commit body, and go on.
 5. Done means, with evidence from this session: the tests the task names ran and you read the output, the whole suite for the task passed, every `Expected:` was compared, every deviation has a ruling. Then commit, tick the box, take the next task.
 
+A step that is blocked (a branch you may not create, a commit or a command that needs an approval nobody can give) does not end the run. Do everything the block leaves open, keep the work in the tree without committing, and say in the final message which step was blocked and the exact command that unblocks it.
+
 Keep output small: send long test output to a file and read its tail. Bookkeeping rides along with work, never in a call of its own. Narrate at most one short line between tool calls.
 
 ## Stops

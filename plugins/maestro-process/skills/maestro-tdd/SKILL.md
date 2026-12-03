@@ -28,6 +28,8 @@ No production code for logic without a failing test first. Code written before i
 
 Before calling the change done, run the project's whole test suite, not just your file, even when the task named one file. Report every failure by name, including ones you did not cause. A red test you watched scroll past and did not mention is a false report.
 
+When you cannot run the tests (no approval for the command, no runner installed), do not leave the code unwritten. Write the test and then the implementation, say plainly that the red and the green were not watched, and give the exact command that runs them. Unverified is a statement you make, never a reason to stop.
+
 ## Bug fixes
 
 Write the test that reproduces the bug first, watch it fail for that reason, then fix. Never fix a bug without a test.

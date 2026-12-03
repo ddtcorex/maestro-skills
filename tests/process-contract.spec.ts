@@ -79,6 +79,17 @@ describe('maestro-process contract', () => {
     expect(raw).toMatch(/run the project's (whole )?(test )?suite/i)
   })
 
+  it('a blocked step never stops the work: tdd and execute say what to do and what to report', () => {
+    const tdd = readFileSync(skillPath('maestro-tdd', 'SKILL.md'), 'utf8')
+    const exec = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    // A test command that cannot run (no approval, no runner) must not leave the code unwritten.
+    expect(tdd).toMatch(/cannot run the tests/i)
+    expect(tdd).toMatch(/not watched/i)
+    // A branch or a commit that is blocked leaves the work in the tree, with the blocked command named.
+    expect(exec).toMatch(/blocked/i)
+    expect(exec).toMatch(/exact command/i)
+  })
+
   it('maestro-brainstorming has a non-interactive path and keeps the approval gate', () => {
     const raw = readFileSync(skillPath('maestro-brainstorming', 'SKILL.md'), 'utf8')
     expect(raw).toMatch(/non-interactive/i)
