@@ -24,6 +24,5 @@ lib/
 !AGENTS.md
 !CLAUDE.md
 
-# The global gitignore hides docs/superpowers to keep in-progress specs out of
-# sub-repos; this repo commits shipped design records there (see AGENTS.md).
-!docs/superpowers
+# Shipped design records are committed at docs/specs/ (see AGENTS.md). Active
+# work stays at the meta root, so this directory needs no ignore rule.
