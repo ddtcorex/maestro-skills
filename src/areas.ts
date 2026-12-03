@@ -7,5 +7,6 @@ export const AREAS: Record<string, readonly string[]> = {
   ],
   'maestro-php': ['php-dev-core'],
   'maestro-design': ['maestro-design', 'diagram-studio'],
+  'maestro-process': ['maestro-brainstorming', 'maestro-plan', 'maestro-execute', 'maestro-tdd'],
   'maestro-craft': ['prior-art-search', 'source-to-skill', 'principles-from-own-writing', 'decision-models'],
 }

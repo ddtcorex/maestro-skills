@@ -1,0 +1,130 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { parseFrontmatter } from '../src/frontmatter.ts'
+import { AREAS } from '../src/areas.ts'
+import { repoRoot, skillPath } from './helpers/skills'
+
+const PROCESS = AREAS['maestro-process'] ?? []
+const PLUGIN = join(repoRoot, 'plugins', 'maestro-process')
+// Claude Code re-attaches a skill cut at 20,000 characters after compaction, so a longer file loses its tail.
+const MAX_BYTES = 20_000
+
+describe('maestro-process contract', () => {
+  it('ships exactly the four process skills', () => {
+    expect([...PROCESS].sort()).toEqual(['maestro-brainstorming', 'maestro-execute', 'maestro-plan', 'maestro-tdd'])
+  })
+
+  it('every scenario fixture belongs to a shipped skill', () => {
+    const fixtures = readdirSync(join(__dirname, 'fixtures', 'process'))
+    expect(fixtures.sort()).toEqual([...PROCESS].sort())
+  })
+
+  it('ships one SessionStart hook and no bootstrap skill', () => {
+    const hooks = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8')) as {
+      hooks: { SessionStart: { matcher: string; hooks: Record<string, unknown>[] }[] }
+    }
+    expect(hooks.hooks.SessionStart).toHaveLength(1)
+    const group = hooks.hooks.SessionStart[0]
+    // Not resume: a resumed session still holds the injected text, and a second copy is paid for twice.
+    expect(group.matcher).toBe('startup|clear|compact')
+    expect(group.hooks).toHaveLength(1)
+    const handler = group.hooks[0]
+    expect(handler.type).toBe('command')
+    expect(handler.command).toBe('${CLAUDE_PLUGIN_ROOT}/hooks/session-start')
+    expect(handler.args).toEqual([])
+    expect(Number(handler.timeout)).toBeLessThanOrEqual(10)
+    expect(existsSync(join(PLUGIN, 'skills', 'using-maestro-process'))).toBe(false)
+    const manifest = JSON.parse(readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8')) as Record<string, unknown>
+    expect(manifest.hooks).toBeUndefined()
+  })
+
+  it('the SessionStart script is executable, and emits valid JSON naming all four skills', () => {
+    const script = join(PLUGIN, 'hooks', 'session-start')
+    expect(statSync(script).mode & 0o111).toBeTruthy()
+    const out = execFileSync('bash', [script], { encoding: 'utf8' })
+    const parsed = JSON.parse(out) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } }
+    expect(parsed.hookSpecificOutput.hookEventName).toBe('SessionStart')
+    const ctx = parsed.hookSpecificOutput.additionalContext
+    for (const skill of PROCESS) expect(ctx, skill).toContain(skill)
+    expect(ctx.length).toBeLessThan(4000)
+    expect(ctx).not.toMatch(/[\u2013\u2014]/)
+    expect(readFileSync(join(PLUGIN, 'hooks', 'bootstrap.md'), 'utf8')).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  it('carries the MIT notice and the exact upstream ref it was forked from', () => {
+    const notice = readFileSync(join(PLUGIN, 'THIRD-PARTY-NOTICES.md'), 'utf8')
+    expect(notice).toMatch(/obra\/superpowers/)
+    expect(notice).toMatch(/v7\.0\.2/)
+    expect(notice).toMatch(/22f0b46/)
+    expect(notice).toMatch(/MIT/)
+  })
+
+  for (const skill of PROCESS) {
+    describe(skill, () => {
+      const raw = () => readFileSync(skillPath(skill, 'SKILL.md'), 'utf8')
+
+      it('has a single-line situation-first description and declares dsh', () => {
+        const { metadata, body } = parseFrontmatter(raw())
+        expect(metadata.name).toBe(skill)
+        expect(metadata.description).toMatch(/^Use when /)
+        expect(metadata.description).not.toContain('\n')
+        expect(metadata.compatibility?.split(',').map((s) => s.trim())).toContain('dsh')
+        expect(body.split('\n').length).toBeLessThan(500)
+      })
+
+      it(`stays under ${MAX_BYTES} bytes, in every file of the skill`, () => {
+        const walk = (dir: string): string[] =>
+          readdirSync(dir).flatMap((e) => (statSync(join(dir, e)).isDirectory() ? walk(join(dir, e)) : [join(dir, e)]))
+        for (const file of walk(skillPath(skill))) expect(statSync(file).size, file).toBeLessThan(MAX_BYTES)
+      })
+
+      it('opens with a size gate that says when the skill does not apply', () => {
+        expect(raw()).toMatch(/^## When not to use/im)
+      })
+
+      it('never invokes another skill, creates a worktree or carries an em or en dash', () => {
+        expect(raw()).not.toMatch(/REQUIRED SUB-SKILL|superpowers:/)
+        expect(raw()).not.toMatch(/git worktree add/)
+        expect(raw()).not.toMatch(/[\u2013\u2014]/)
+      })
+    })
+  }
+
+  it('maestro-execute keeps the stops, the fix-round breaker and one final review', () => {
+    const raw = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    for (const stop of [/merge/i, /tag/i, /publish/i, /protected branch/i]) expect(raw).toMatch(stop)
+    expect(raw).toMatch(/five rounds/i)
+    expect(raw).toMatch(/one (fresh[- ]context )?review/i)
+  })
+
+  it('maestro-tdd keeps the rebuttals that stop test-first from eroding', () => {
+    const raw = readFileSync(skillPath('maestro-tdd', 'SKILL.md'), 'utf8')
+    expect(raw).toMatch(/pass immediately/i)
+    expect(raw).toMatch(/run the project's (whole )?(test )?suite/i)
+  })
+
+  it('a blocked step never stops the work: tdd and execute say what to do and what to report', () => {
+    const tdd = readFileSync(skillPath('maestro-tdd', 'SKILL.md'), 'utf8')
+    const exec = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    // A test command that cannot run (no approval, no runner) must not leave the code unwritten.
+    expect(tdd).toMatch(/cannot run the tests/i)
+    expect(tdd).toMatch(/not watched/i)
+    // A branch or a commit that is blocked leaves the work in the tree, with the blocked command named.
+    expect(exec).toMatch(/blocked/i)
+    expect(exec).toMatch(/exact command/i)
+  })
+
+  it('maestro-brainstorming has a non-interactive path and keeps the approval gate', () => {
+    const raw = readFileSync(skillPath('maestro-brainstorming', 'SKILL.md'), 'utf8')
+    expect(raw).toMatch(/non-interactive/i)
+    expect(raw).toMatch(/approv/i)
+  })
+
+  it('maestro-plan records decisions and checks its own proportion', () => {
+    const raw = readFileSync(skillPath('maestro-plan', 'SKILL.md'), 'utf8')
+    expect(raw).toMatch(/decisions, not code/i)
+    expect(raw).toMatch(/proportion/i)
+  })
+})

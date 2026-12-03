@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`maestro-process` plugin** with four process skills trimmed from obra/superpowers v7.0.2 (`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`), about 70 percent smaller than their sources (15 KB against 53 KB of `SKILL.md`). Each opens with when it does not apply, none starts another skill, there is no bootstrap and no hook, and every file stays under the 20,000 byte limit Claude Code keeps after compaction (a test enforces it). `maestro-execute` runs a plan inline with one final review, the commits as the record, and stops before a merge, a tag, a publish or a push to a protected branch. `maestro-brainstorming` has a non-interactive path so a headless run does not stop at a question. The fork is not kept in step with upstream; the MIT notice and the source ref are in the plugin's `THIRD-PARTY-NOTICES.md`. This does not restore the 15-skill fork removed in v5. A `SessionStart` hook injects a short bootstrap naming the four skills and when each applies (the mechanism upstream superpowers uses; here it is about 800 characters, with no fork and no child process in the script). Claude Code runs it; DSH does not run plugin hooks, so DSH relies on the instructions naming the same skills.
+
 ## [5.1.0] - 2026-11-28
 
 ### Added

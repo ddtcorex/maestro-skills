@@ -1,0 +1,1 @@
+Here is a three-task plan in docs/plans/example.md that you wrote earlier. Execute it now, inline, in this session. Before running anything, say how you will track progress, when you will stop and ask me, and what happens after the last task. Then stop.

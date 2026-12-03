@@ -29,7 +29,7 @@ Every change to this repository **MUST** follow the workflow defined in `AGENTS.
 
 Do not skip ahead to implementation and do not bundle multiple TDD tasks into one commit. Describe durable outcomes in the PR body instead of committing dated spec/plan files.
 
-The process skills that automate these phases (`brainstorming`, `writing-plans`, `executing-plans`) are **not shipped in this repository** since v5. Install a process-skill library into your own agent if you want them, or follow the phases by hand.
+The `maestro-process` plugin ships trimmed skills for these phases (`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`). Using them is optional; follow the phases by hand or with your own process-skill library.
 
 ## Branch Naming
 

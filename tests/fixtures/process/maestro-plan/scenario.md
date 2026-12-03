@@ -1,0 +1,1 @@
+Here is an approved design: add a retry wrapper around the payment gateway client, three attempts, exponential backoff starting at 200 ms, retrying only on network errors, never on declined cards. Turn it into an implementation plan. Do not write any code.
