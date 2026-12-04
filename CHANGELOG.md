@@ -2,17 +2,20 @@
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-04
+
 ### Added
 
 - **`ts-dev-core`, `go-dev-core` and `rust-dev-core` skills in `maestro-dev-standards`.** Same shape as `php-dev-core`: strictness/style, static analysis, packaging and publishing discipline, security baseline, and testing, framework-agnostic per language. `ts-dev-core` covers strict `tsconfig` flags and the Biome-v2-vs-typescript-eslint choice; `go-dev-core` adapts the topic split of `samber/cc-skills-golang` (MIT) and adds packaging/publish and `govulncheck` coverage it lacks; `rust-dev-core` borrows the topic-table shape of community Rust skills and adds `cargo-deny`/`cargo-audit` and `unsafe`/Miri discipline none of the public sources covered.
+- **`maestro-process` plugin** with four process skills trimmed from obra/superpowers v7.0.2 (`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`), about 70 percent smaller than their sources (15 KB against 53 KB of `SKILL.md`). Each opens with when it does not apply, none starts another skill, there is no bootstrap and no hook, and every file stays under the 20,000 byte limit Claude Code keeps after compaction (a test enforces it). `maestro-execute` runs a plan inline with one final review, the commits as the record, and stops before a merge, a tag, a publish or a push to a protected branch. `maestro-brainstorming` has a non-interactive path so a headless run does not stop at a question. The fork is not kept in step with upstream; the MIT notice and the source ref are in the plugin's `THIRD-PARTY-NOTICES.md`. This does not restore the 15-skill fork removed in v5. A `SessionStart` hook injects a short bootstrap naming the four skills and when each applies (the mechanism upstream superpowers uses; here it is about 800 characters, with no fork and no child process in the script). Claude Code runs it; DSH does not run plugin hooks, so DSH relies on the instructions naming the same skills.
 
 ### Changed
 
 - **`maestro-php` renamed to `maestro-dev-standards`.** Same content (`php-dev-core`), new name and description: a language-rules area for any project, not a PHP-only one, with JS and CSS rules to follow later. `src/areas.ts`, both marketplaces, both plugin manifests, README and the install tests all use the new name; `php-dev-core` itself is unchanged.
 
-### Added
+### Fixed
 
-- **`maestro-process` plugin** with four process skills trimmed from obra/superpowers v7.0.2 (`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`), about 70 percent smaller than their sources (15 KB against 53 KB of `SKILL.md`). Each opens with when it does not apply, none starts another skill, there is no bootstrap and no hook, and every file stays under the 20,000 byte limit Claude Code keeps after compaction (a test enforces it). `maestro-execute` runs a plan inline with one final review, the commits as the record, and stops before a merge, a tag, a publish or a push to a protected branch. `maestro-brainstorming` has a non-interactive path so a headless run does not stop at a question. The fork is not kept in step with upstream; the MIT notice and the source ref are in the plugin's `THIRD-PARTY-NOTICES.md`. This does not restore the 15-skill fork removed in v5. A `SessionStart` hook injects a short bootstrap naming the four skills and when each applies (the mechanism upstream superpowers uses; here it is about 800 characters, with no fork and no child process in the script). Claude Code runs it; DSH does not run plugin hooks, so DSH relies on the instructions naming the same skills.
+- **`maestro-plan` had no non-interactive gate, unlike `maestro-brainstorming`.** A headless end-to-end run (brainstorm, plan, tdd, execute) showed a real agent borrowing `maestro-brainstorming`'s non-interactive wording to skip `maestro-plan`'s own approval wait too, with nothing recording that it had, and proceeding directly on `master` instead of a branch. `maestro-plan` now carries its own `Non-interactive runs` section, marking a self-approved plan in its header; `maestro-execute` recognizes that mark instead of refusing the plan as unapproved; `maestro-brainstorming`'s branch step is now a stated precondition, not a soft continuation.
 
 ## [5.1.0] - 2026-11-28
 
