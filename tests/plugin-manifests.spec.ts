@@ -71,3 +71,14 @@ describe('codex marketplace', () => {
     expect(existsSync(join(root, '.codex-plugin'))).toBe(false)
   })
 })
+
+describe('antigravity plugin', () => {
+  it('every area has an antigravity plugin.json named after it, version-matched', async () => {
+    const pkg = await json('package.json')
+    for (const area of Object.keys(AREAS)) {
+      const manifest = await json(`plugins/${area}/.antigravity-plugin/plugin.json`)
+      expect(manifest.name, area).toBe(area)
+      expect(manifest.version, area).toBe(pkg.version)
+    }
+  })
+})
