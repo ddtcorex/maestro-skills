@@ -11,7 +11,7 @@ Execute the plan yourself, in this session: no implementer agent per task, no re
 ## When not to use
 
 - One task: do it test-first, no ceremony.
-- No plan yet: use `maestro-plan`. A plan that is not approved is not a plan.
+- No plan yet: use `maestro-plan`. A plan that is not approved is not a plan, unless its header reads `Self-approved (non-interactive)`, the mark `maestro-plan` leaves when nobody could answer.
 - The user asked for a review gate on every task, or for parallel agents: that is a different mode, say so and ask.
 
 ## Setup
