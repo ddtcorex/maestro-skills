@@ -1,7 +1,7 @@
 ---
 name: magento2-frontend-dev
 description: Use when creating a Knockout.js component, a UI Component, or changing layout XML, a template, LESS CSS, a RequireJS module, the cart page or checkout in Luma. DEPENDENT on magento2-dev-core.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [magento2-dev-core]
 metadata:
   audience: frontend developers

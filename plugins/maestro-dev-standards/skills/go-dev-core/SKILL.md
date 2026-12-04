@@ -1,7 +1,7 @@
 ---
 name: go-dev-core
 description: Use when writing generic Go, building a Go module, running gofmt, go vet or golangci-lint, handling Go security or vulnerability scanning, or framework-agnostic Go logic.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: developers
   workflow: go

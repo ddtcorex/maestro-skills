@@ -1,7 +1,7 @@
 ---
 name: govard-magento
 description: Use when clearing Magento or redis cache, running bin/magento, deploying static content, setup:di:compile, reindexing, or frontend live reload. Keywords clear Magento cache, run bin/magento commands, govard frontend.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [govard-toolbox]
 metadata:
   audience: developers

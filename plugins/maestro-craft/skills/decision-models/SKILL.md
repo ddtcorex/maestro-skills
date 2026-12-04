@@ -1,7 +1,7 @@
 ---
 name: decision-models
 description: Use when considering a decision model (a classifier-style API such as TypeSafe Jev) for a step in an agent or pipeline, before wiring it in, to decide whether it belongs there and to measure it against the current solution.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Decision models: admit, then measure

@@ -1,7 +1,7 @@
 ---
 name: php-dev-core
 description: Use when writing generic PHP, building a Composer package, following PSR-4 or PSR-12, running PHPStan or PHPCS, handling PHP security, or framework-agnostic logic. DEPENDENT on govard-toolbox.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [govard-toolbox]
 metadata:
   audience: developers

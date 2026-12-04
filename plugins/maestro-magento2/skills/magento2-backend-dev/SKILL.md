@@ -1,7 +1,7 @@
 ---
 name: magento2-backend-dev
 description: Use when creating a Magento 2 REST, SOAP or GraphQL endpoint, CLI command, cron job, message queue or data provider. Keywords API endpoint, CLI command. DEPENDENT on magento2-dev-core.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [magento2-dev-core]
 metadata:
   audience: backend developers

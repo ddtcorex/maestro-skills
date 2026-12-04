@@ -1,7 +1,7 @@
 ---
 name: govard-laravel
 description: Use when running Laravel artisan, migrations, queue or schedule commands, clearing cache, running Pint, or deploying a Laravel project. Keywords run artisan commands, config:cache, deploy Laravel.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [govard-toolbox, php-dev-core]
 metadata:
   audience: developers

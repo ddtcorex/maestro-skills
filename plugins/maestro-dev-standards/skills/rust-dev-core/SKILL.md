@@ -1,7 +1,7 @@
 ---
 name: rust-dev-core
 description: Use when writing generic Rust, building a crate, running rustfmt or Clippy, handling Rust security, unsafe code discipline, or framework-agnostic Rust logic.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: developers
   workflow: rust

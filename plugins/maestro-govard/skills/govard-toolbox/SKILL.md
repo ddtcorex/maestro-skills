@@ -1,7 +1,7 @@
 ---
 name: govard-toolbox
 description: Use when starting or stopping a Govard environment, running container commands, database dump or import, syncing from staging, Xdebug, or a deploy and its rehearsal. Keywords govard up, govard sh, govard deploy.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: developers
   workflow: general

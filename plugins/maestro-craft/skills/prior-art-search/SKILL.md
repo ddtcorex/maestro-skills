@@ -1,7 +1,7 @@
 ---
 name: prior-art-search
 description: Use when about to create a new skill, script, tool, package or integration, before designing or writing it, to find an existing implementation to reuse or adapt. Not for edits to existing files.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Prior-art search

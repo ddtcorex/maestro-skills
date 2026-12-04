@@ -1,7 +1,7 @@
 ---
 name: ts-dev-core
 description: Use when writing generic TypeScript or Node, building an npm package, configuring tsconfig strictness, running ESLint, Biome or tsc, handling Node security, or framework-agnostic JS/TS logic.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: developers
   workflow: typescript

@@ -1,7 +1,7 @@
 ---
 name: magento2-performance-audit
 description: "Use when auditing Magento 2 performance: Core Web Vitals, Lighthouse, Redis and Varnish, N+1 queries, indexers, cron, full_page cache flushes. Keywords Lighthouse, FPC invalidation."
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [magento2-dev-core]
 metadata:
   audience: developers

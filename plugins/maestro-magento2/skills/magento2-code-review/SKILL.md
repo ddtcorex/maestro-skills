@@ -1,7 +1,7 @@
 ---
 name: magento2-code-review
 description: "Use when reviewing a Magento 2 PR/MR, module, theme or full project: runs the QA trio, merges findings into one report. Keywords review this MR, audit this module, review before release."
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [magento2-dev-core]
 metadata:
   audience: tech leads, reviewers
