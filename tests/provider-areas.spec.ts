@@ -22,7 +22,7 @@ describe('cordis provider areas', () => {
   })
 
   it('areas narrows the list to the named plugins', async () => {
-    const { names } = await listWith({ areas: ['maestro-php'] })
+    const { names } = await listWith({ areas: ['maestro-dev-standards'] })
     expect(names).toEqual(['php-dev-core'])
   })
 
@@ -42,7 +42,7 @@ describe('cordis provider config mistakes', () => {
   })
 
   it('areas written as a single YAML string is read as one area, not a throw', async () => {
-    const { names } = await listWith({ areas: 'maestro-php' as unknown as string[] })
+    const { names } = await listWith({ areas: 'maestro-dev-standards' as unknown as string[] })
     expect(names).toEqual(['php-dev-core'])
   })
 
