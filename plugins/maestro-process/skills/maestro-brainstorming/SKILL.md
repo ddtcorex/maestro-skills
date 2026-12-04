@@ -52,7 +52,7 @@ Nothing is built until the user approves the design. Building means product code
 
 ## Non-interactive runs
 
-When nobody can answer (a headless run, a scheduled job, `claude -p`), do not stop at a question. List every assumption in the design as your call, write the short design, and continue with reversible work on a branch. Say in the final message that no approval was possible and which calls the user should check first.
+When nobody can answer (a headless run, a scheduled job, `claude -p`), do not stop at a question. List every assumption in the design as your call, write the short design, then create a feature branch before touching any file, never continue on the branch you started on if it is `master` or `main`. Say in the final message that no approval was possible, which calls the user should check first, and the branch name.
 
 ## Red flags
 

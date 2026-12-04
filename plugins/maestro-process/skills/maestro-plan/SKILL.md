@@ -54,3 +54,7 @@ Run this yourself, no subagent: every design requirement maps to a task; every s
 ## Hand-off
 
 Save it, link it, and ask whether it captures what they want. Say in one line that `maestro-execute` runs it, and wait for the user's go before any implementation.
+
+## Non-interactive runs
+
+When nobody can answer (a headless run, a scheduled job, `claude -p`), do not stop and wait for a go. Write the plan, mark it `Self-approved (non-interactive)` in its header next to the design it implements, and hand it straight to `maestro-execute` on the branch the design already created. Say in the final message that no approval was possible for the plan either, same as the design, and name both as still open for the user to check.
