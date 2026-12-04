@@ -1,6 +1,6 @@
 # Maestro Skills (`maestro-skills`)
 
-A unified skills library for AI coding agents, packaged as a universal plugin for **DeepSeek Harness (DSH)**, **Claude Code**, **Codex CLI**, **OpenCode**, and **GitHub Copilot**:
+A unified skills library for AI coding agents, packaged as a universal plugin for **DeepSeek Harness (DSH)**, **Claude Code**, **Codex CLI**, **Antigravity CLI**, **OpenCode**, and **GitHub Copilot**:
 
 - **Domain skills** — **Govard** development-environment orchestration and its supported web frameworks (**Magento 2**, Laravel, Symfony, WordPress, generic PHP): architecture, linting, performance auditing, security scanning, code review, Hyvä/Luma frontend, backend APIs, plus `php-dev-core`, `ts-dev-core`, `go-dev-core`, `rust-dev-core` and `diagram-studio`.
 Every skill follows the open [Agent Skills standard](https://agentskills.io) (a `SKILL.md` file with `name`/`description` frontmatter), which all major AI Agent tools understand.
@@ -43,6 +43,7 @@ maestro-skills/
 └── plugins/<area>/                  # one plugin per area (see the table above)
     ├── .claude-plugin/plugin.json
     ├── .codex-plugin/plugin.json
+    ├── .antigravity-plugin/plugin.json
     └── skills/<name>/SKILL.md
 ```
 
@@ -52,17 +53,17 @@ maestro-skills/
 
 Every skill works identically on every listed tool.
 
-| Group | Skills | Claude Code | Codex CLI | OpenCode | GitHub Copilot | DeepSeek Harness |
-|---|---|---|---|---|---|---|
-| Core & Standards | [magento2-dev-core](plugins/maestro-magento2/skills/magento2-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Linting & Auditing | [magento2-linter](plugins/maestro-magento2/skills/magento2-linter/SKILL.md), [magento2-performance-audit](plugins/maestro-magento2/skills/magento2-performance-audit/SKILL.md), [magento2-security-scan](plugins/maestro-magento2/skills/magento2-security-scan/SKILL.md), [magento2-code-review](plugins/maestro-magento2/skills/magento2-code-review/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Frameworks | [magento2-hyva-dev](plugins/maestro-magento2/skills/magento2-hyva-dev/SKILL.md), [magento2-frontend-dev](plugins/maestro-magento2/skills/magento2-frontend-dev/SKILL.md), [magento2-backend-dev](plugins/maestro-magento2/skills/magento2-backend-dev/SKILL.md), [maestro-design](plugins/maestro-design/skills/maestro-design/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Toolchains (Govard) | [govard-toolbox](plugins/maestro-govard/skills/govard-toolbox/SKILL.md), [govard-magento](plugins/maestro-govard/skills/govard-magento/SKILL.md), [govard-laravel](plugins/maestro-govard/skills/govard-laravel/SKILL.md), [govard-symfony](plugins/maestro-govard/skills/govard-symfony/SKILL.md), [govard-wordpress](plugins/maestro-govard/skills/govard-wordpress/SKILL.md), [review-in-worktree](plugins/maestro-govard/skills/review-in-worktree/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| PHP Foundation | [php-dev-core](plugins/maestro-dev-standards/skills/php-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| TypeScript Foundation | [ts-dev-core](plugins/maestro-dev-standards/skills/ts-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Go Foundation | [go-dev-core](plugins/maestro-dev-standards/skills/go-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Rust Foundation | [rust-dev-core](plugins/maestro-dev-standards/skills/rust-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Diagrams | [diagram-studio](plugins/maestro-design/skills/diagram-studio/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Group | Skills | Claude Code | Codex CLI | Antigravity CLI | OpenCode | GitHub Copilot | DeepSeek Harness |
+|---|---|---|---|---|---|---|---|
+| Core & Standards | [magento2-dev-core](plugins/maestro-magento2/skills/magento2-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Linting & Auditing | [magento2-linter](plugins/maestro-magento2/skills/magento2-linter/SKILL.md), [magento2-performance-audit](plugins/maestro-magento2/skills/magento2-performance-audit/SKILL.md), [magento2-security-scan](plugins/maestro-magento2/skills/magento2-security-scan/SKILL.md), [magento2-code-review](plugins/maestro-magento2/skills/magento2-code-review/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Frameworks | [magento2-hyva-dev](plugins/maestro-magento2/skills/magento2-hyva-dev/SKILL.md), [magento2-frontend-dev](plugins/maestro-magento2/skills/magento2-frontend-dev/SKILL.md), [magento2-backend-dev](plugins/maestro-magento2/skills/magento2-backend-dev/SKILL.md), [maestro-design](plugins/maestro-design/skills/maestro-design/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Toolchains (Govard) | [govard-toolbox](plugins/maestro-govard/skills/govard-toolbox/SKILL.md), [govard-magento](plugins/maestro-govard/skills/govard-magento/SKILL.md), [govard-laravel](plugins/maestro-govard/skills/govard-laravel/SKILL.md), [govard-symfony](plugins/maestro-govard/skills/govard-symfony/SKILL.md), [govard-wordpress](plugins/maestro-govard/skills/govard-wordpress/SKILL.md), [review-in-worktree](plugins/maestro-govard/skills/review-in-worktree/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| PHP Foundation | [php-dev-core](plugins/maestro-dev-standards/skills/php-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| TypeScript Foundation | [ts-dev-core](plugins/maestro-dev-standards/skills/ts-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Go Foundation | [go-dev-core](plugins/maestro-dev-standards/skills/go-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Rust Foundation | [rust-dev-core](plugins/maestro-dev-standards/skills/rust-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Diagrams | [diagram-studio](plugins/maestro-design/skills/diagram-studio/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ---
 
@@ -150,7 +151,24 @@ Updates: `codex plugin marketplace upgrade ddtcorex`.
 
 ---
 
-### 4. OpenCode & GitHub Copilot — loose skill files (no plugin loader there)
+### 4. Antigravity CLI — as a plugin
+
+```bash
+agy plugin install https://github.com/ddtcorex/maestro-skills/tree/master/plugins/maestro-magento2   # one line per area you want
+```
+
+> No self-hosted marketplace here: agy's `marketplace.json` format requires
+> each entry's `source.url` to be `https` with a pinned `sha256` and
+> `version` (a release-zip registry), not a local relative path like the
+> Claude Code and Codex CLI marketplaces above, so each area installs
+> individually instead of `agy plugin marketplace add` + `agy plugin install
+> <area>@ddtcorex`. Update by uninstalling and reinstalling:
+> `agy plugin uninstall maestro-magento2 && agy plugin install
+> https://github.com/ddtcorex/maestro-skills/tree/master/plugins/maestro-magento2`.
+
+---
+
+### 5. OpenCode & GitHub Copilot — loose skill files (no plugin loader there)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/install.sh | bash
@@ -164,8 +182,9 @@ curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/inst
 | GitHub Copilot | `.github/skills/` | `~/.copilot/skills/` |
 
 > The installer only serves tools without a plugin loader. On Claude Code,
-> Codex CLI and DSH, install the plugin (sections 1-3 above) instead of
-> linking loose files: a loose copy shadows the plugin with a stale cache.
+> Codex CLI, Antigravity CLI and DSH, install the plugin (sections 1-4 above)
+> instead of linking loose files: a loose copy shadows the plugin with a
+> stale cache.
 > Upgrading from v4 (flat `skills/` layout): use the curl one-liner, or run
 > `install.sh` twice; the first run of a cached v4 script links nothing.
 > Upgrading from an install that used the removed `claude`, `codex` or `dsh`
