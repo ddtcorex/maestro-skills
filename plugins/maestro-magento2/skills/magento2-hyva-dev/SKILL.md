@@ -1,7 +1,7 @@
 ---
 name: magento2-hyva-dev
 description: Use when creating a Hyvä theme or child theme, building an Alpine.js component, making markup CSP-compliant, adding Tailwind classes, or converting Luma to Hyvä. DEPENDENT on magento2-dev-core.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [magento2-dev-core]
 metadata:
   audience: frontend developers

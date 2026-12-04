@@ -1,7 +1,7 @@
 ---
 name: magento2-dev-core
 description: "Use for Magento 2 module work: architecture, dependency injection, repositories, plugins, secure backend code, CLI, cron. Core skill, always load it first. Keywords dependency injection, plugin."
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: developers
   workflow: magento

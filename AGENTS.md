@@ -100,10 +100,14 @@ path:
 | Claude Code | `.claude/skills/` |
 | OpenCode | `.opencode/skills/` (also checks `.claude/skills/`, `.agents/skills/`) |
 | Codex CLI | `.agents/skills/` only |
+| Antigravity CLI (`agy`) | `.agents/skills/` (same directory Codex CLI scans) |
 | GitHub Copilot | `.github/skills/` (also checks `.claude/skills/`, `.agents/skills/`, or `chat.agentSkillsLocations`) |
 
+A project serving loose skills to both Codex CLI and Antigravity CLI needs no
+extra linking: they read the identical `.agents/skills/` path.
+
 This repo's `plugins/<area>/skills/` folders match **none** of those project-level
-paths — it works for two tools, but for two different reasons:
+paths — it works for three tools, but for different reasons:
 
 - **Claude Code**'s *plugin* loader (a separate mechanism from project-level
   skill scanning) specifically looks for `skills/` at plugin root.
@@ -111,16 +115,29 @@ paths — it works for two tools, but for two different reasons:
   separate plugin loader — a `.codex-plugin/plugin.json` with its own
   `skills` pointer — that is likewise independent of the `.agents/skills/`
   project-level scan in the table above.
+- **Antigravity CLI** (`agy`) has its own plugin loader too: a
+  `.antigravity-plugin/plugin.json` (falls back to a root `plugin.json`;
+  `.antigravity-plugin/` wins when both exist, confirmed live) that defaults
+  to `skills/` at plugin root, same as Codex. `agy plugin validate <dir>
+  --strict` doubles as a CI-checkable manifest check Codex has no dedicated
+  subcommand for. Unlike Claude Code's and Codex CLI's self-hosted
+  `marketplace.json`, agy's marketplace format has no local-path source:
+  verified live that it requires each entry's `source.url` to be `https`
+  with a pinned `sha256` and `version` (a release-zip registry, not a git
+  tree to self-list from), so this repo has no `.antigravity-plugin`
+  marketplace file and each area installs individually, by local path or a
+  `github.com/.../tree/<branch>/<path>` URL (`agy plugin install` accepts
+  both, confirmed live).
 
 OpenCode and GitHub Copilot have no plugin-loader equivalent as of this
 writing. `install.sh` exists to bridge the gap for direct (non-plugin) use on
 those two tools only: it never tries to make one folder satisfy both tools,
 it links per-tool into whichever directory each one actually scans. Claude
-Code, Codex CLI and DSH are not installer targets — each has its own plugin
-loader, and a loose copy linked beside a plugin install shadows it with a
-stale cache. On DSH the Cordis plugin is the single source of truth
-there, so `dsh plugin add` alone is a complete *skill* install. The agent preset is a
-separate step — see the next section.
+Code, Codex CLI, Antigravity CLI and DSH are not installer targets — each has
+its own plugin loader, and a loose copy linked beside a plugin install
+shadows it with a stale cache. On DSH the Cordis plugin is the single source
+of truth there, so `dsh plugin add` alone is a complete *skill* install. The
+agent preset is a separate step — see the next section.
 
 ### The agent preset is a declaration row, not a directory (2026-09-22)
 
@@ -272,6 +289,22 @@ codex plugin add maestro-magento2@ddtcorex
 codex plugin list --json               # confirm it installed and every skill resolved
 unset CODEX_HOME                       # the temp dir is disposable -- nothing else to clean up
 
+# Antigravity CLI: validate every area's manifest the way its loader reads it.
+# maestro-process only validates clean without --strict: a hooks/hooks.json
+# nested under hooks/ (Claude-only) is a warning agy promotes to a failure
+# under --strict, not an error on its own.
+agy plugin validate plugins/maestro-magento2 --strict --json
+agy plugin validate plugins/maestro-process --json
+
+# Local install/uninstall round-trip. HOME=$(mktemp -d) fully isolates agy's
+# config (confirmed live: it writes only under $HOME/.gemini/config/, never
+# touches the real local agy install) -- keep install and list under the
+# same overridden HOME, the temp dir is disposable and needs no uninstall:
+AGY_TMP_HOME=$(mktemp -d)
+HOME="$AGY_TMP_HOME" agy plugin install ./plugins/maestro-magento2
+HOME="$AGY_TMP_HOME" agy plugin list --json   # confirm it installed and every skill resolved
+rm -rf "$AGY_TMP_HOME"
+
 # install.sh: syntax check and dry test in an isolated scratch dir (never
 # test --scope personal against your real $HOME -- override HOME and
 # MAESTRO_SKILLS_HOME to a scratch path first). Note: install.sh's REPO_URL
@@ -293,8 +326,9 @@ manual release step in the GitHub UI.
    (Keep a Changelog format: `### Added` / `### Changed` / `### Fixed` etc.).
 2. Bump `"version"` to the same value in `package.json`,
    `.claude-plugin/marketplace.json` (`metadata.version` and every entry) and
-   every `plugins/<area>/.claude-plugin/plugin.json` and
-   `plugins/<area>/.codex-plugin/plugin.json`. `pnpm test` fails on any
+   every `plugins/<area>/.claude-plugin/plugin.json`,
+   `plugins/<area>/.codex-plugin/plugin.json` and
+   `plugins/<area>/.antigravity-plugin/plugin.json`. `pnpm test` fails on any
    mismatch.
 3. If a skill changed, run `claude plugin validate . --strict` and
    `claude --plugin-dir plugins/<area> plugin details <area>` locally first; for a

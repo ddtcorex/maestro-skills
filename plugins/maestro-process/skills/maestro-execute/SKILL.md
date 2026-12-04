@@ -1,7 +1,7 @@
 ---
 name: maestro-execute
 description: Use when an approved plan with several tasks is to be implemented in this session by you, inline, task by task. Not for a single task, not without a plan, and not when the user wants a separate agent for each task.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Executing plans

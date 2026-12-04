@@ -1,7 +1,7 @@
 ---
 name: review-in-worktree
 description: Use when reviewing code in a worktree outside a Govard project directory, when govard tool cannot find the project config, or when a detached review tree needs Govard commands.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Reviewing in Detached Worktrees

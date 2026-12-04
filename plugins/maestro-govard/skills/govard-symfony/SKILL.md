@@ -1,7 +1,7 @@
 ---
 name: govard-symfony
 description: Use when clearing Symfony cache, running bin/console or doctrine migrations, debugging routes, linting, or deploying a Symfony project. Keywords govard tool symfony, run Symfony CLI, symfony cache:clear.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [govard-toolbox, php-dev-core]
 metadata:
   audience: developers

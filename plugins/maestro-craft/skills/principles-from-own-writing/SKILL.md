@@ -1,7 +1,7 @@
 ---
 name: principles-from-own-writing
 description: Use when asked to build a voice, style, tone or working-principles file (voice.md and the like) so an agent writes or works like a specific person, or when given chat exports or messages to learn someone's style from.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Principles from your own writing

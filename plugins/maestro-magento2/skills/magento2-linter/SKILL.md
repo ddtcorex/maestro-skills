@@ -1,7 +1,7 @@
 ---
 name: magento2-linter
 description: Use when running phpcs, PHPStan or PHPMD, checking coding standards, code smells or unused code, or verifying quality before commit. Keywords phpcs, PHPStan, PHPMD. DEPENDENT on magento2-dev-core.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [magento2-dev-core]
 metadata:
   audience: developers

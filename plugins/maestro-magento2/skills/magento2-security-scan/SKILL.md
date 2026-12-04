@@ -1,7 +1,7 @@
 ---
 name: magento2-security-scan
 description: "Use when auditing Magento 2 security: XSS, CSRF, form security, dependency and outdated package checks, PCI compliance, or a security review before deploy. Keywords security audit, XSS, CSRF."
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [magento2-dev-core]
 metadata:
   audience: developers

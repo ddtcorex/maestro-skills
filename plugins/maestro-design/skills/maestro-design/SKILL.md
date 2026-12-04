@@ -5,7 +5,7 @@ description: |
   Covers Tailwind + shadcn/ui + Radix primitives, design tokens, responsive, a11y (WCAG 2.2),
   motion, and Figma→code workflow. Use for scaffolding a design system or generating production-ready UI.
   Triggers: figma, tailwind, shadcn, design system, a11y, responsive, component, landing page, dashboard, scaffold UI.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: frontend developers
   workflow: design-system

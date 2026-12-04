@@ -1,7 +1,7 @@
 ---
 name: govard-wordpress
 description: Use when clearing WordPress cache, running wp cli, flushing rewrite rules, managing plugins through Govard, or auditing and deploying WordPress. Keywords wp cli, wp-config, govard deploy.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 depends: [govard-toolbox, php-dev-core]
 metadata:
   audience: developers

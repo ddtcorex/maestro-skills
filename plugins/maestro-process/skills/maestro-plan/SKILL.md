@@ -1,7 +1,7 @@
 ---
 name: maestro-plan
 description: Use when an approved design or a clear ticket has more than one task and must become ordered tasks, each with the files it touches and the test that proves it, before any code is written. Not for one change that fits in one commit, and not before the design is approved.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Writing plans

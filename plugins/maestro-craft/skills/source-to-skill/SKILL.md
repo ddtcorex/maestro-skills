@@ -1,7 +1,7 @@
 ---
 name: source-to-skill
 description: Use when turning external material (videos, talks, articles, threads, a doc set) into an agent skill or a set of rules, before writing any rule from it.
-compatibility: claude, codex, opencode, copilot, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Source to skill
