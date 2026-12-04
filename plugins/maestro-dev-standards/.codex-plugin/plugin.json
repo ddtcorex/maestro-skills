@@ -1,12 +1,13 @@
 {
-  "name": "maestro-php",
+  "name": "maestro-dev-standards",
   "version": "5.1.0",
-  "description": "Framework-agnostic PHP: PSR standards, Composer packaging and static analysis.",
+  "description": "Language rules every project builds on, before any framework specifics: php-dev-core today, JS and CSS rules later.",
   "author": {
     "name": "DDTCoreX",
     "email": "kaido4492@gmail.com"
   },
   "homepage": "https://github.com/ddtcorex/maestro-skills",
   "repository": "https://github.com/ddtcorex/maestro-skills",
-  "license": "MIT"
+  "license": "MIT",
+  "skills": "./skills/"
 }

@@ -17,7 +17,7 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 |---|---|
 | `maestro-govard` | govard-toolbox, govard-magento, govard-laravel, govard-symfony, govard-wordpress, review-in-worktree |
 | `maestro-magento2` | magento2-dev-core, magento2-backend-dev, magento2-frontend-dev, magento2-hyva-dev, magento2-linter, magento2-code-review, magento2-performance-audit, magento2-security-scan |
-| `maestro-php` | php-dev-core |
+| `maestro-dev-standards` | php-dev-core |
 | `maestro-design` | maestro-design, diagram-studio |
 | `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
@@ -58,7 +58,7 @@ Every skill works identically on every listed tool.
 | Linting & Auditing | [magento2-linter](plugins/maestro-magento2/skills/magento2-linter/SKILL.md), [magento2-performance-audit](plugins/maestro-magento2/skills/magento2-performance-audit/SKILL.md), [magento2-security-scan](plugins/maestro-magento2/skills/magento2-security-scan/SKILL.md), [magento2-code-review](plugins/maestro-magento2/skills/magento2-code-review/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Frameworks | [magento2-hyva-dev](plugins/maestro-magento2/skills/magento2-hyva-dev/SKILL.md), [magento2-frontend-dev](plugins/maestro-magento2/skills/magento2-frontend-dev/SKILL.md), [magento2-backend-dev](plugins/maestro-magento2/skills/magento2-backend-dev/SKILL.md), [maestro-design](plugins/maestro-design/skills/maestro-design/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Toolchains (Govard) | [govard-toolbox](plugins/maestro-govard/skills/govard-toolbox/SKILL.md), [govard-magento](plugins/maestro-govard/skills/govard-magento/SKILL.md), [govard-laravel](plugins/maestro-govard/skills/govard-laravel/SKILL.md), [govard-symfony](plugins/maestro-govard/skills/govard-symfony/SKILL.md), [govard-wordpress](plugins/maestro-govard/skills/govard-wordpress/SKILL.md), [review-in-worktree](plugins/maestro-govard/skills/review-in-worktree/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| PHP Foundation | [php-dev-core](plugins/maestro-php/skills/php-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| PHP Foundation | [php-dev-core](plugins/maestro-dev-standards/skills/php-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Diagrams | [diagram-studio](plugins/maestro-design/skills/diagram-studio/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ---
@@ -177,7 +177,7 @@ curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/inst
 You can easily expand this hub with any new framework or toolchain supported by Govard (e.g., Laravel, Symfony, React, Vue, Docker, etc.).
 
 ### Step 1: Create the Skill Folder
-Create `plugins/<area>/skills/[framework/tool]-[purpose]/` using kebab-case (e.g., `plugins/maestro-php/skills/laravel-dev-core/`), and add the name to that area in `src/areas.ts`. A new area also needs its two plugin manifests and an entry in both marketplaces.
+Create `plugins/<area>/skills/[framework/tool]-[purpose]/` using kebab-case (e.g., `plugins/maestro-dev-standards/skills/laravel-dev-core/`), and add the name to that area in `src/areas.ts`. A new area also needs its two plugin manifests and an entry in both marketplaces.
 
 ### Step 2: Create a `SKILL.md` File
 Every skill folder **must** contain a `SKILL.md` file at its root with valid YAML frontmatter:

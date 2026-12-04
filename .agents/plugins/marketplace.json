@@ -29,10 +29,10 @@
       "category": "Development"
     },
     {
-      "name": "maestro-php",
+      "name": "maestro-dev-standards",
       "source": {
         "source": "local",
-        "path": "./plugins/maestro-php"
+        "path": "./plugins/maestro-dev-standards"
       },
       "policy": {
         "installation": "AVAILABLE",

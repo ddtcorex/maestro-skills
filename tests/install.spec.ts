@@ -32,8 +32,8 @@ describe('install.sh areas', () => {
     expect(linked).toEqual([...ALL_SKILLS].sort())
   })
 
-  it('--area maestro-php installs only php-dev-core', () => {
-    const { status, stderr, linked } = run(['--area', 'maestro-php'])
+  it('--area maestro-dev-standards installs only php-dev-core', () => {
+    const { status, stderr, linked } = run(['--area', 'maestro-dev-standards'])
     expect(status, stderr).toBe(0)
     expect(linked).toEqual(['php-dev-core'])
   })
@@ -45,13 +45,13 @@ describe('install.sh areas', () => {
   })
 
   it('a stale link from a skill that no longer ships is pruned on install and uninstall', () => {
-    const first = run(['--area', 'maestro-php'])
+    const first = run(['--area', 'maestro-dev-standards'])
     // A link the old flat layout created, now dangling, still recorded in the manifest.
     const stale = join(first.dir, 'brainstorming')
     symlinkSync(join(first.cache, 'skills', 'brainstorming'), stale)
     appendFileSync(join(first.cache, '.manifest'), `${stale}\n`)
     const env = { ...process.env, HOME: first.home, MAESTRO_SKILLS_HOME: first.cache }
-    spawnSync('bash', [join(repoRoot, 'install.sh'), '-y', '--scope', 'personal', '--target', 'opencode', '--area', 'maestro-php'], { env, encoding: 'utf8' })
+    spawnSync('bash', [join(repoRoot, 'install.sh'), '-y', '--scope', 'personal', '--target', 'opencode', '--area', 'maestro-dev-standards'], { env, encoding: 'utf8' })
     expect(() => lstatSync(stale)).toThrow()
     symlinkSync(join(first.cache, 'skills', 'brainstorming'), stale)
     appendFileSync(join(first.cache, '.manifest'), `${stale}\n`)
