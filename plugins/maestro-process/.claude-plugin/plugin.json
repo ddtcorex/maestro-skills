@@ -1,6 +1,6 @@
 {
   "name": "maestro-process",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "description": "Process skills trimmed to what is measured: design before code, a plan that records decisions and not code, inline plan execution with one final review, and test-first for code with logic. Each skill opens by saying when it does not apply, and none starts another.",
   "author": {
     "name": "DDTCoreX",
