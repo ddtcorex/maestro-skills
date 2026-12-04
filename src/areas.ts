@@ -5,7 +5,7 @@ export const AREAS: Record<string, readonly string[]> = {
     'magento2-dev-core', 'magento2-backend-dev', 'magento2-frontend-dev', 'magento2-hyva-dev',
     'magento2-linter', 'magento2-code-review', 'magento2-performance-audit', 'magento2-security-scan',
   ],
-  'maestro-dev-standards': ['php-dev-core', 'ts-dev-core'],
+  'maestro-dev-standards': ['php-dev-core', 'ts-dev-core', 'go-dev-core'],
   'maestro-design': ['maestro-design', 'diagram-studio'],
   'maestro-process': ['maestro-brainstorming', 'maestro-plan', 'maestro-execute', 'maestro-tdd'],
   'maestro-craft': ['prior-art-search', 'source-to-skill', 'principles-from-own-writing', 'decision-models'],
