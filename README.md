@@ -154,7 +154,10 @@ Updates: `codex plugin marketplace upgrade ddtcorex`.
 ### 4. Antigravity CLI — as a plugin
 
 ```bash
-agy plugin install https://github.com/ddtcorex/maestro-skills/tree/master/plugins/maestro-magento2   # one line per area you want
+agy plugin install https://github.com/ddtcorex/maestro-skills/tree/master/plugins/maestro-magento2
+# one line per area you want, swapping the last path segment for the area's
+# name: maestro-govard, maestro-magento2, maestro-dev-standards,
+# maestro-design, maestro-process, maestro-craft (see the table above)
 ```
 
 > No self-hosted marketplace here: agy's `marketplace.json` format requires
