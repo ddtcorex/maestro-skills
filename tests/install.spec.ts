@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ALL_SKILLS, repoRoot } from './helpers/skills'
+import { AREAS } from '../src/areas.ts'
 
 // The installer pulls its cache clone; a clone of this checkout makes that pull local.
 function run(args: string[], home = mkdtempSync(join(tmpdir(), 'maestro-install-'))) {
@@ -32,10 +33,10 @@ describe('install.sh areas', () => {
     expect(linked).toEqual([...ALL_SKILLS].sort())
   })
 
-  it('--area maestro-dev-standards installs only php-dev-core', () => {
+  it('--area maestro-dev-standards installs its skills', () => {
     const { status, stderr, linked } = run(['--area', 'maestro-dev-standards'])
     expect(status, stderr).toBe(0)
-    expect(linked).toEqual(['php-dev-core'])
+    expect(linked).toEqual([...AREAS['maestro-dev-standards']].sort())
   })
 
   it('--area nope exits non-zero and names the area', () => {

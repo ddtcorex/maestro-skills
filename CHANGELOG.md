@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`ts-dev-core`, `go-dev-core` and `rust-dev-core` skills in `maestro-dev-standards`.** Same shape as `php-dev-core`: strictness/style, static analysis, packaging and publishing discipline, security baseline, and testing, framework-agnostic per language. `ts-dev-core` covers strict `tsconfig` flags and the Biome-v2-vs-typescript-eslint choice; `go-dev-core` adapts the topic split of `samber/cc-skills-golang` (MIT) and adds packaging/publish and `govulncheck` coverage it lacks; `rust-dev-core` borrows the topic-table shape of community Rust skills and adds `cargo-deny`/`cargo-audit` and `unsafe`/Miri discipline none of the public sources covered.
+
 ### Changed
 
 - **`maestro-php` renamed to `maestro-dev-standards`.** Same content (`php-dev-core`), new name and description: a language-rules area for any project, not a PHP-only one, with JS and CSS rules to follow later. `src/areas.ts`, both marketplaces, both plugin manifests, README and the install tests all use the new name; `php-dev-core` itself is unchanged.
