@@ -1,6 +1,6 @@
 {
   "name": "@ddtcorex/maestro-skills",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "description": "Govard and web framework domain skills, packaged as a Cordis plugin",
   "license": "MIT",
   "repository": {
