@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Antigravity CLI (`agy`) support.** Every area plugin ships a `.antigravity-plugin/plugin.json` mirroring its `.codex-plugin` manifest, every skill's `compatibility:` tag adds `agy`, and the project-level loose-skill path table notes agy shares Codex CLI's `.agents/skills/` directory. No self-hosted marketplace: agy's `marketplace.json` format requires a pinned `https` + `sha256` zip source per entry, not a local relative path, so each area installs individually (verified live with agy 1.5.20: local-dir and github-tree-URL installs both work, `--strict` validation passes for every area except `maestro-process`, whose nested `hooks/hooks.json` is a warning agy promotes to a failure only under `--strict`).
+
 ## [5.2.0] - 2026-12-04
 
 ### Added

@@ -326,8 +326,9 @@ manual release step in the GitHub UI.
    (Keep a Changelog format: `### Added` / `### Changed` / `### Fixed` etc.).
 2. Bump `"version"` to the same value in `package.json`,
    `.claude-plugin/marketplace.json` (`metadata.version` and every entry) and
-   every `plugins/<area>/.claude-plugin/plugin.json` and
-   `plugins/<area>/.codex-plugin/plugin.json`. `pnpm test` fails on any
+   every `plugins/<area>/.claude-plugin/plugin.json`,
+   `plugins/<area>/.codex-plugin/plugin.json` and
+   `plugins/<area>/.antigravity-plugin/plugin.json`. `pnpm test` fails on any
    mismatch.
 3. If a skill changed, run `claude plugin validate . --strict` and
    `claude --plugin-dir plugins/<area> plugin details <area>` locally first; for a
