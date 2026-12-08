@@ -12,8 +12,25 @@ const PLUGIN = join(repoRoot, 'plugins', 'maestro-process')
 const MAX_BYTES = 20_000
 
 describe('maestro-process contract', () => {
-  it('ships exactly the four process skills', () => {
-    expect([...PROCESS].sort()).toEqual(['maestro-brainstorming', 'maestro-execute', 'maestro-plan', 'maestro-tdd'])
+  it('ships exactly the six process skills', () => {
+    expect([...PROCESS].sort()).toEqual(['maestro-brainstorming', 'maestro-execute', 'maestro-plan', 'maestro-tdd', 'project-verifier', 'verify-loop'])
+  })
+
+  it('verify-loop pins config keys, precedence and the merge floors', () => {
+    const raw = readFileSync(skillPath('verify-loop', 'SKILL.md'), 'utf8')
+    for (const token of ['autoMergeRepos', 'autoMerge', 'maxFixRounds', 'verifierAgents', 'samplingReview', 'surface', 'checks'])
+      expect(raw, token).toContain(token)
+    expect(raw).toMatch(/defaults, then user, then project/i)
+    expect(raw).toMatch(/all floors pass/i)
+    expect(raw).toMatch(/rejected escalation/i)
+    expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
+  })
+
+  it('project-verifier pins the six sections and the on demand caveat', () => {
+    const raw = readFileSync(skillPath('project-verifier', 'SKILL.md'), 'utf8')
+    for (const section of ['Launch', 'Doctor', 'Drive', 'Evidence', 'Cleanup', 'Helpers']) expect(raw, section).toContain(section)
+    expect(raw).toMatch(/read on demand/i)
+    expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
   })
 
   it('every scenario fixture belongs to a shipped skill', () => {

@@ -20,9 +20,10 @@ Every change to this repository MUST follow these three phases, in order:
 Do not skip ahead to implementation or commit while a task's tests are red.
 
 The `maestro-process` plugin ships trimmed skills for these phases
-(`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`). Using
-them is optional: follow the phases by hand or with any process-skill library,
-because the phases, not the tooling, are what this repository requires.
+(`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`) plus
+two verification skills (`verify-loop`, `project-verifier`). Using them is
+optional: follow the phases by hand or with any process-skill library, because
+the phases, not the tooling, are what this repository requires.
 
 Specs and plans: active work lives at the meta root, in
 `maestro-harness/docs/specs/` and `maestro-harness/docs/plans/`, named
