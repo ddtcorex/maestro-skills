@@ -18,7 +18,7 @@ describe('maestro-process contract', () => {
 
   it('verify-loop pins config keys, precedence and the merge floors', () => {
     const raw = readFileSync(skillPath('verify-loop', 'SKILL.md'), 'utf8')
-    for (const token of ['autoMergeRepos', 'autoMerge', 'maxFixRounds', 'verifierAgents', 'samplingReview', 'surface', 'checks'])
+    for (const token of ['mode', 'autoMerge', 'autoMergeRepos', 'floors', 'clientPathPatterns', 'productionHosts', 'oneWayDoor', 'maxFixRounds', 'verifierAgents', 'samplingReview', 'surface', 'checks'])
       expect(raw, token).toContain(token)
     expect(raw).toMatch(/defaults, then user, then project/i)
     expect(raw).toMatch(/all floors pass/i)
@@ -57,7 +57,7 @@ describe('maestro-process contract', () => {
     expect(manifest.hooks).toBeUndefined()
   })
 
-  it('the SessionStart script is executable, and emits valid JSON naming all four skills', () => {
+  it('the SessionStart script is executable, and emits valid JSON naming every shipped process skill', () => {
     const script = join(PLUGIN, 'hooks', 'session-start')
     expect(statSync(script).mode & 0o111).toBeTruthy()
     const out = execFileSync('bash', [script], { encoding: 'utf8' })
@@ -65,7 +65,7 @@ describe('maestro-process contract', () => {
     expect(parsed.hookSpecificOutput.hookEventName).toBe('SessionStart')
     const ctx = parsed.hookSpecificOutput.additionalContext
     for (const skill of PROCESS) expect(ctx, skill).toContain(skill)
-    expect(ctx.length).toBeLessThan(4000)
+    expect(Buffer.byteLength(ctx, 'utf8')).toBeLessThan(4000)
     expect(ctx).not.toMatch(/[\u2013\u2014]/)
     expect(readFileSync(join(PLUGIN, 'hooks', 'bootstrap.md'), 'utf8')).not.toMatch(/[\u2013\u2014]/)
   })
