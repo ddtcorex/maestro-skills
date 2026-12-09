@@ -18,7 +18,7 @@ describe('maestro-process contract', () => {
 
   it('maestro-skill-improve pins both modes, fix order and always gated', () => {
     const raw = readFileSync(skillPath('maestro-skill-improve', 'SKILL.md'), 'utf8')
-    for (const token of ['mine', 'blade', 'architecture', 'types', 'lint', 'test', 'docs', 'evidence count two or more', 'at most one pull request', 'never merges'])
+    for (const token of ['mine', 'blade', 'architecture', 'types', 'lint', 'test', 'docs', 'evidence count two or more', 'at most one pull request', 'never merges', 'passes immediately is vacuous'])
       expect(raw, token).toContain(token)
     expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
   })
