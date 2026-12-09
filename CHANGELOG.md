@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-09
+
 ### Added
 
 - **Diff scoped mutation (`mutate`) and floor F10.** Mutation runs only on the lines a change added, through a Stryker adapter for JS and TS (PHP, Rust and Go have named slots that fail the proof). A production code change needs a passed proof for the current HEAD before `decide` can merge; `mutation: "off"` in the project file keeps it gated. The proof is bound to HEAD and the merge base; a failing Stryker exit, a file missing from the report, a leftover report from an earlier run, or a source change that only deletes lines fails it. Stryker's report is removed after the run so the tree stays clean.
