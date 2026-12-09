@@ -145,6 +145,7 @@ describe('maestro-process contract', () => {
     for (const stop of [/merge/i, /tag/i, /publish/i, /protected branch/i]) expect(raw).toMatch(stop)
     expect(raw).toMatch(/five rounds/i)
     expect(raw).toMatch(/one (fresh[- ]context )?review/i)
+    for (const token of ['command and its output', 'rerun before it is kept', 'intent the finding breaks', 'two fixes that share one premise']) expect(raw, token).toContain(token)
   })
 
   it('maestro-tdd keeps the rebuttals that stop test-first from eroding', () => {
