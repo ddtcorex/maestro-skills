@@ -12,8 +12,25 @@ const PLUGIN = join(repoRoot, 'plugins', 'maestro-process')
 const MAX_BYTES = 20_000
 
 describe('maestro-process contract', () => {
-  it('ships exactly the four process skills', () => {
-    expect([...PROCESS].sort()).toEqual(['maestro-brainstorming', 'maestro-execute', 'maestro-plan', 'maestro-tdd'])
+  it('ships exactly the six process skills', () => {
+    expect([...PROCESS].sort()).toEqual(['maestro-brainstorming', 'maestro-execute', 'maestro-plan', 'maestro-project-verifier', 'maestro-tdd', 'maestro-verify-loop'])
+  })
+
+  it('maestro-verify-loop pins config keys, precedence and the merge floors', () => {
+    const raw = readFileSync(skillPath('maestro-verify-loop', 'SKILL.md'), 'utf8')
+    for (const token of ['mode', 'autoMerge', 'autoMergeRepos', 'floors', 'clientPathPatterns', 'productionHosts', 'oneWayDoor', 'maxFixRounds', 'verifierAgents', 'samplingReview', 'surface', 'checks'])
+      expect(raw, token).toContain(token)
+    expect(raw).toMatch(/defaults, then user, then project/i)
+    expect(raw).toMatch(/all floors pass/i)
+    expect(raw).toMatch(/rejected escalation/i)
+    expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
+  })
+
+  it('maestro-project-verifier pins the six sections and the on demand caveat', () => {
+    const raw = readFileSync(skillPath('maestro-project-verifier', 'SKILL.md'), 'utf8')
+    for (const section of ['Launch', 'Doctor', 'Drive', 'Evidence', 'Cleanup', 'Helpers']) expect(raw, section).toContain(section)
+    expect(raw).toMatch(/read on demand/i)
+    expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
   })
 
   it('every scenario fixture belongs to a shipped skill', () => {
@@ -40,7 +57,7 @@ describe('maestro-process contract', () => {
     expect(manifest.hooks).toBeUndefined()
   })
 
-  it('the SessionStart script is executable, and emits valid JSON naming all four skills', () => {
+  it('the SessionStart script is executable, and emits valid JSON naming every shipped process skill', () => {
     const script = join(PLUGIN, 'hooks', 'session-start')
     expect(statSync(script).mode & 0o111).toBeTruthy()
     const out = execFileSync('bash', [script], { encoding: 'utf8' })
@@ -48,7 +65,7 @@ describe('maestro-process contract', () => {
     expect(parsed.hookSpecificOutput.hookEventName).toBe('SessionStart')
     const ctx = parsed.hookSpecificOutput.additionalContext
     for (const skill of PROCESS) expect(ctx, skill).toContain(skill)
-    expect(ctx.length).toBeLessThan(4000)
+    expect(Buffer.byteLength(ctx, 'utf8')).toBeLessThan(4000)
     expect(ctx).not.toMatch(/[\u2013\u2014]/)
     expect(readFileSync(join(PLUGIN, 'hooks', 'bootstrap.md'), 'utf8')).not.toMatch(/[\u2013\u2014]/)
   })
