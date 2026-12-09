@@ -1,9 +1,11 @@
 # Third-party notices
 
-The four skills in this plugin are a trimmed fork of skills from
+Four of the seven skills in this plugin are a trimmed fork of skills from
 [obra/superpowers](https://github.com/obra/superpowers), taken at **v7.0.2**
 (commit `22f0b46`, 2026-11-03). They were rewritten and shortened here and are
 not kept in step with upstream. Nothing was added to them from other sources.
+The other three, `maestro-verify-loop`, `maestro-project-verifier` and
+`maestro-skill-improve`, are authored here and are not third-party code.
 
 | Skill here | Forked from |
 |---|---|
