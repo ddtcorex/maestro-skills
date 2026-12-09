@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-09
+
+### Added
+
+- **Three loop skills in `maestro-process`.** `maestro-verify-loop` runs a verification loop with gated and full auto modes, resolves config at user and project scope with the user as ceiling, and decides merge under floors. `maestro-project-verifier` generates and refreshes a project-local runbook that drives the real app. `maestro-skill-improve` mines repeated corrections into mistake classes and converts each into an enforced rule at architecture, types, lint, test or docs level, requiring a check to fail on a real past mistake before shipping. It stays gated even on allowlisted repos and opens at most one pull request. All three are typed-only descriptions, name all six declared agents, use capability words rather than harness tool names, and are covered by contract assertions including mutation proofs for the proof gate and the gating rule.
+- **Harness rule table** at `docs/agents/rule-table.md` with columns rule, enforcer, verified-on, source and drop condition, plus a G8 pointer stating that a rule with no failing check is not enforced.
+- **Rig mutation gate** over review assertions. Every expectation key used by a scenario must have a proof that its assertion fires on a deliberately broken result. The tier 2 `rerunReviewerFailed` assertion is covered too.
+
+### Changed
+
+- `maestro-process` now ships seven skills instead of four. SessionStart bootstrap, README, AGENTS, global agent instructions and the sync manifest reason name all seven. The bootstrap context is 1394 bytes, under the 4000 byte limit.
+- `agent-config/AI-INSTRUCTIONS.md` H3 permits an auto merge for a repo on the owner `autoMergeRepos` allowlist when config allows, floors pass and a full gate set with mutation proofs ran. Tags, publishes and releases stay human approved, and every auto merge leaves a sampling review artifact named by commit SHA. A second owner directive on 2026-12-09 allowed a deploying merge under the same exception when the deploying repo is allowlisted and its checks pass.
+
 ## [5.3.0] - 2026-12-04
 
 ### Added
