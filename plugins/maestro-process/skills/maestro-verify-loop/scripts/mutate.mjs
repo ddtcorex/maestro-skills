@@ -89,22 +89,33 @@ export function runMutation({ cwd, base, protectedPaths = [], exec = defaultExec
   const mutated = [...ranges.keys()]
   if (ranges.size === 0) return result({ mutated, reasons: gaps })
 
+  // --mutate splits on commas and reads glob characters, so such a path would not be scoped.
+  const unscopable = mutated.filter((p) => /[,{}[\]!*?()]/.test(p))
+  if (unscopable.length) return result({ mutated, reasons: unscopable.map((p) => `path the mutation tool cannot scope: ${p}`) })
   const adapter = pickAdapter(cwd)
   if (!adapter.id) return result({ mutated, reasons: [adapter.reason, ...gaps] })
   if (existsSync(join(cwd, REPORT))) return result({ adapter: adapter.id, mutated, reasons: ['an earlier reports/mutation/mutation.json exists; move it away first'] })
 
   const created = ['reports', join('reports', 'mutation'), '.stryker-tmp'].filter((p) => !existsSync(join(cwd, p)))
+  let outcome
   try {
     const r = exec(join(cwd, 'node_modules', '.bin', 'stryker'), strykerArgs(ranges, cwd), cwd)
-    if (r.error || r.status !== 0) return result({ adapter: adapter.id, mutated, reasons: [`stryker exit ${r.status ?? r.signal ?? r.error?.code}`] })
-    if (!existsSync(join(cwd, REPORT))) return result({ adapter: adapter.id, mutated, reasons: ['stryker produced no report'] })
-    const report = JSON.parse(readFileSync(join(cwd, REPORT), 'utf8'))
-    const survived = survivors(report, ranges)
-    const ignored = ignoredMutants(report, ranges)
-    const reasons = [...(survived.length ? ['survived'] : []), ...(ignored.length ? ['ignored'] : []), ...mutated.filter((f) => !report.files?.[f]).map((f) => `not in report ${f}`), ...gaps]
-    return { adapter: adapter.id, passed: reasons.length === 0, survived, ignored, mutated, reasons }
+    if (r.error || r.status !== 0) outcome = result({ adapter: adapter.id, mutated, reasons: [`stryker exit ${r.status ?? r.signal ?? r.error?.code}`] })
+    else if (!existsSync(join(cwd, REPORT))) outcome = result({ adapter: adapter.id, mutated, reasons: ['stryker produced no report'] })
+    else {
+      const report = JSON.parse(readFileSync(join(cwd, REPORT), 'utf8'))
+      const survived = survivors(report, ranges)
+      const ignored = ignoredMutants(report, ranges)
+      const reasons = [...(survived.length ? ['survived'] : []), ...(ignored.length ? ['ignored'] : []), ...mutated.filter((f) => !report.files?.[f]).map((f) => `not in report ${f}`), ...gaps]
+      outcome = { adapter: adapter.id, passed: reasons.length === 0, survived, ignored, mutated, reasons }
+    }
   } finally {
     rmSync(join(cwd, REPORT), { force: true })
     for (const p of created.reverse()) rmSync(join(cwd, p), { recursive: true, force: true })
   }
+  // The tree was clean before the run. Anything left now (an in place run, a custom temp dir) is the tool's,
+  // and possibly mutated source: report it and touch nothing.
+  const left = git(cwd, ['status', '--porcelain', '-z']).split('\0').filter(Boolean).map((e) => e.slice(3))
+  if (left.length) return { ...outcome, passed: false, reasons: [...outcome.reasons, `the mutation tool left changes in the tree: ${left.join(', ')}`] }
+  return outcome
 }
