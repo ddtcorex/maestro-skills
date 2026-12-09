@@ -9,6 +9,7 @@ import { checkPromises, ciState, decide } from './decide.mjs'
 import { checkId, compare, deriveChecks, roundVerdict, runChecks } from './gate.mjs'
 import { appendRun, enqueue, label, queue, readLines, readState, removeState, report, shouldSample, stateDir, writeState } from './record.mjs'
 import { runMutation } from './mutate.mjs'
+import { staleness } from './stale.mjs'
 import { normalizeRemote, readConfigs, resolve } from './resolve.mjs'
 
 function parseArgs(argv) {
@@ -141,6 +142,10 @@ const commands = {
   mutate: mutateCommand,
   report: () => ({ rows: report(stateDir()) }),
   queue: () => ({ items: queue(stateDir()) }),
+  stale: ({ cwd, args: [runbook] }) => {
+    if (!runbook) throw new Error('usage: stale <runbook SKILL.md>')
+    return staleness(cwd, runbook)
+  },
   label: ({ args: [id, value] }) => {
     if (!id || !value) throw new Error('usage: label <queue id> ok|defect:<slug>')
     label(stateDir(), id, value)
