@@ -1,0 +1,100 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { normalizeRemote, resolve } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/resolve.mjs'
+import { loopScript, tmpRepo } from './helpers/loop'
+
+const run = (cwd: string, args: string[], env: Record<string, string> = {}) =>
+  JSON.parse(execFileSync('node', [loopScript, ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...env } }))
+
+describe('loop resolve', () => {
+  it('defaults when both files are missing', () => {
+    const e = resolve({})
+    expect(e).toMatchObject({
+      mode: 'gated', maxMode: 'gated', autoMerge: {}, maxFixRounds: 5, maxAutoMergeLines: 400,
+      checks: [], protectedPaths: [], deploysOnMerge: false, rejected: [],
+    })
+    expect(e.floors).toEqual({ clientPathPatterns: [], productionHosts: [] })
+  })
+
+  it('project may raise mode up to maxMode', () => {
+    const e = resolve({ user: { maxMode: 'full' }, project: { mode: 'full' } })
+    expect(e.mode).toBe('full')
+    expect(e.rejected).toEqual([])
+  })
+
+  it('project above maxMode is rejected', () => {
+    const e = resolve({ user: { maxMode: 'gated' }, project: { mode: 'full' } })
+    expect(e.mode).toBe('gated')
+    expect(e.rejected).toEqual(['mode'])
+  })
+
+  it('user mode above maxMode is clamped', () => {
+    const e = resolve({ user: { mode: 'full', maxMode: 'gated' } })
+    expect(e.mode).toBe('gated')
+    expect(e.rejected).toEqual(['mode'])
+  })
+
+  it('unknown user key throws', () => {
+    expect(() => resolve({ user: { autoMergeRepos: [] } })).toThrow('unknown key user.autoMergeRepos')
+  })
+
+  it('project autoMerge throws', () => {
+    expect(() => resolve({ project: { autoMerge: {} } })).toThrow('unknown key project.autoMerge')
+  })
+
+  it('unknown floors key throws', () => {
+    expect(() => resolve({ user: { floors: { oneWayDoor: true } } })).toThrow('unknown key user.floors.oneWayDoor')
+  })
+
+  it('invalid mode value throws', () => {
+    expect(() => resolve({ project: { mode: 'auto' } })).toThrow('invalid project.mode')
+  })
+
+  it('normalizeRemote accepts ssh and https forms', () => {
+    expect(normalizeRemote('git@github.com:Acme/Widgets.git')).toBe('github.com/Acme/Widgets')
+    expect(normalizeRemote('https://GitHub.com/Acme/Widgets')).toBe('github.com/Acme/Widgets')
+    expect(normalizeRemote('ssh://git@gitlab.example.com:2222/group/sub/proj.git')).toBe('gitlab.example.com/group/sub/proj')
+  })
+
+  it('loop.mjs resolve prints JSON', () => {
+    const repo = tmpRepo()
+    const out = run(repo, ['resolve'], { MAESTRO_LOOP_USER_CONFIG: join(repo, 'missing.json') })
+    expect(out.mode).toBe('gated')
+  })
+
+  it('invalid user JSON fails closed via loop.mjs', () => {
+    const repo = tmpRepo()
+    const bad = join(mkdtempSync(join(tmpdir(), 'loop-cfg-')), 'loop.json')
+    writeFileSync(bad, '{ not json')
+    const out = run(repo, ['resolve'], { MAESTRO_LOOP_USER_CONFIG: bad })
+    expect(out.verdict).toBe('gated')
+    expect(out.reasons).toEqual(['error'])
+    expect(out.error).toContain(bad)
+  })
+
+  it('loop.mjs unknown command fails closed', () => {
+    const out = run(tmpRepo(), ['nope'])
+    expect(out).toMatchObject({ verdict: 'gated', reasons: ['error'] })
+  })
+
+  it('review I5: wrong value types throw instead of opening a floor', () => {
+    expect(() => resolve({ user: { maxAutoMergeLines: 'x' } })).toThrow('invalid user.maxAutoMergeLines')
+    expect(() => resolve({ user: { maxFixRounds: 0 } })).toThrow('invalid user.maxFixRounds')
+    expect(() => resolve({ project: { deploysOnMerge: 'true' } })).toThrow('invalid project.deploysOnMerge')
+    expect(() => resolve({ project: { protectedPaths: 'a/**' } })).toThrow('invalid project.protectedPaths')
+    expect(() => resolve({ user: { floors: { productionHosts: 'x' } } })).toThrow('invalid user.floors.productionHosts')
+    expect(() => resolve({ user: { autoMerge: { 'github.com/a/b': 'docs' } } })).toThrow('invalid user.autoMerge')
+    expect(() => resolve({ user: { autoMerge: { 'github.com/a/b': ['everything'] } } })).toThrow('invalid user.autoMerge')
+  })
+
+  it('minor: resolve from a subdirectory reads the project config at the repo root', () => {
+    const repo = tmpRepo()
+    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['make test'] }))
+    mkdirSync(join(repo, 'src'))
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    expect(run(join(repo, 'src'), ['resolve'], { MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') })).toMatchObject({ checks: ['make test'] })
+  })
+})
