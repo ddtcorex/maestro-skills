@@ -113,4 +113,10 @@ describe('loop classify', () => {
     expect(c([f('docs/build.py')]).class).toBe('src')
     expect(c([f('public/robots.txt')]).class).toBe('src')
   })
+
+  it('a dotfile with a code extension is src, not config', () => {
+    expect(c([f('src/.helper.js', 'M')]).class).toBe('src')
+    expect(c([f('lib/.loader.php', 'M')]).class).toBe('src')
+    expect(c([f('.editorconfig', 'M')]).class).toBe('config')
+  })
 })

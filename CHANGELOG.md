@@ -10,6 +10,14 @@
 - **`queue` and `eligible`.** `queue` lists merges waiting for the owner's label; `report` rows mark a class `eligible` at 20 labelled items with no defect, a hint for the owner, never a grant.
 - **Delete path in `maestro-skill-improve`.** Blade proposes deleting a prose rule an enforcer now covers; a business rule no code encodes needs an A/B run first. The mine class table is a proposal the human selects from.
 
+### Fixed
+
+- A mutant switched off by a disable comment on a changed line no longer passes the proof: every ignored mutant is listed with its reason and keeps the change gated. This is also how an equivalent mutant reaches a human.
+- `mutate` refuses a changed path the mutation tool would read as a pattern (a comma or glob character), and fails the proof naming any file the tool left in the tree, touching none of them.
+- Promises are registered at `gate --baseline --promises <file>`; `decide` reports promises that were not registered or changed since. A runbook promise cannot point outside the repository.
+- Only labels typed in a terminal count in `report` and `queue`, so the agent the queue judges cannot label its own merges.
+- A hidden file with a code extension (`src/.helper.js`) is the `src` class, not `config`, so it needs a mutation proof.
+
 ## [5.5.0] - 2026-12-09
 
 ### Changed
