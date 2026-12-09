@@ -3,8 +3,9 @@
 // Any error fails closed: verdict gated, reason error, exit 0.
 import { createHash } from 'node:crypto'
 import { baseHasFor, classify, diffFiles, git } from './classify.mjs'
+import { ciState, decide } from './decide.mjs'
 import { compare, deriveChecks, roundVerdict, runChecks } from './gate.mjs'
-import { appendRun, label, readState, report, stateDir, writeState } from './record.mjs'
+import { appendRun, enqueue, label, readLines, readState, report, shouldSample, stateDir, writeState } from './record.mjs'
 import { normalizeRemote, readConfigs, resolve } from './resolve.mjs'
 
 function parseArgs(argv) {
@@ -83,9 +84,29 @@ function gate({ cwd, flags }) {
   return out
 }
 
+function decideCommand({ cwd, flags }) {
+  const eff = resolve(readConfigs(cwd))
+  const repo = repoFacts(cwd, flags.base)
+  const dir = stateDir()
+  const cls = classified(cwd, flags.base, eff)
+  const range = `${repo.mergeBase}..HEAD`
+  const text = git(cwd, ['log', '--format=%B', range]) + git(cwd, ['diff', `${repo.mergeBase}...HEAD`])
+  const out = decide({
+    effective: eff, remote: repo.remote, cwd, classified: cls, text,
+    ci: ciState(cwd, repo.remote), lastGate: readState(dir, `gate-head-${repo.key}.json`), head: repo.head,
+  })
+  const at = new Date().toISOString()
+  appendRun(dir, { kind: 'decide', at, remote: repo.remote, branch: repo.branch, head: repo.head, mode: eff.mode, class: cls.class, ...out })
+  const decided = readLines(dir, 'runs.jsonl').filter((r) => r.kind === 'decide').length
+  const by = out.verdict === 'merge' ? 'decide' : shouldSample(decided) ? 'sample' : undefined
+  const queued = by && enqueue(dir, { at, remote: repo.remote, head: repo.head, class: cls.class, verdict: out.verdict, by })
+  return { ...out, class: cls.class, protectedHits: cls.protectedHits, lines: cls.lines, mode: eff.mode, rejected: eff.rejected, queued }
+}
+
 const commands = {
   resolve: ({ cwd }) => resolve(readConfigs(cwd)),
   gate,
+  decide: decideCommand,
   report: () => ({ rows: report(stateDir()) }),
   label: ({ args: [id, value] }) => {
     if (!id || !value) throw new Error('usage: label <queue id> ok|defect:<slug>')

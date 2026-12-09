@@ -48,8 +48,6 @@ export function readLines(dir, file) {
 
 export function appendRun(dir, run) { append(dir, 'runs.jsonl', pick(run, RUN_KEYS)) }
 
-export function runCount(dir) { return readLines(dir, 'runs.jsonl').length }
-
 export function enqueue(dir, item) {
   const id = `${String(item.head).slice(0, 7)}-${readLines(dir, 'queue.jsonl').length + 1}`
   append(dir, 'queue.jsonl', pick({ ...item, id }, QUEUE_KEYS))
