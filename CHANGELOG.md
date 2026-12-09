@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [5.5.0] - 2026-12-09
+
 ### Changed
 
 - **`maestro-verify-loop` rebuilt on a CLI.** The mechanics moved out of prose into `scripts/loop.mjs` next to the SKILL.md, Node stdlib only, so every agent runs the same code: `resolve` (one config schema, user file as ceiling with `mode` and `maxMode`), `gate` (checks from config or derived from CI, baseline, fix rounds kept or discarded), `decide` (nine floors with stable ids, auto merge only for an owner grant per repository and change class), `report` and `label` (a private run log and a human labelled review queue). Existing tests, CI files, loop config and instruction files are protected: a fix round that edits them is discarded. Every error fails closed to gated. The SKILL.md keeps only judgment and is under 3000 bytes.
