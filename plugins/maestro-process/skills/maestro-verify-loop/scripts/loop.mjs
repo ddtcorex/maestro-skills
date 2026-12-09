@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { baseHasFor, classify, diffFiles, git } from './classify.mjs'
 import { ciState, decide } from './decide.mjs'
 import { checkId, compare, deriveChecks, roundVerdict, runChecks } from './gate.mjs'
-import { appendRun, enqueue, label, readLines, readState, removeState, report, shouldSample, stateDir, writeState } from './record.mjs'
+import { appendRun, enqueue, label, queue, readLines, readState, removeState, report, shouldSample, stateDir, writeState } from './record.mjs'
 import { runMutation } from './mutate.mjs'
 import { normalizeRemote, readConfigs, resolve } from './resolve.mjs'
 
@@ -128,6 +128,7 @@ const commands = {
   decide: decideCommand,
   mutate: mutateCommand,
   report: () => ({ rows: report(stateDir()) }),
+  queue: () => ({ items: queue(stateDir()) }),
   label: ({ args: [id, value] }) => {
     if (!id || !value) throw new Error('usage: label <queue id> ok|defect:<slug>')
     label(stateDir(), id, value)

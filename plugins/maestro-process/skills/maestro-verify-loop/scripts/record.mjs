@@ -91,5 +91,12 @@ export function report(dir) {
     x.labelled++
     if (v !== 'ok') x.defects++
   }
-  return [...rows.values()]
+  // The design's proposed grant condition, after Hamel's 20 to 50 review range; a hint, never a grant.
+  return [...rows.values()].map((x) => ({ ...x, eligible: x.labelled >= 20 && x.defects === 0 }))
+}
+
+/** Queue items with no label yet, oldest first. */
+export function queue(dir) {
+  const labelled = new Set(readLines(dir, 'labels.jsonl').map((l) => l.id))
+  return readLines(dir, 'queue.jsonl').filter((q) => !labelled.has(q.id))
 }
