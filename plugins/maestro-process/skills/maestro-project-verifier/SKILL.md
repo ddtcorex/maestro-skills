@@ -29,7 +29,7 @@ Interview the repo, not the user. Ask the user only what you cannot observe.
 - Observe: screenshots, transcripts, response bodies, logs, exit codes and database state.
 - Isolate: can two instances run side by side. If not, say so. Refusing to double drive a shared instance beats corrupting a session.
 
-Write `<project>/docs/verification/<app>/SKILL.md` with frontmatter and these sections in order:
+Write `<project>/docs/verification/<app>/SKILL.md` with frontmatter and these sections in order. The frontmatter carries `verified-at: <commit sha>` of the last proven run and `sources:`, a list of globs for the code the runbook drives; the loop's `stale` check reads both, and a runbook without them is always stale.
 
 - **Launch**: exact command, how to tell it is ready, and teardown.
 - **Doctor**: one read only check that answers whether this instance is worth driving.
@@ -46,7 +46,7 @@ Prove the generated runbook before handing it over: launch, doctor, drive one ma
 
 ## Refresh
 
-Read each mapped feature from source and drive it live. Separate model drift from a real regression. Correct only what is proven by the source and the live run. Open at most one pull or merge request, and only for corrections with that proof. If no run produced a useful correction, open nothing.
+Read each mapped feature from source and drive it live. Separate model drift from a real regression. Correct only what is proven by the source and the live run. After a proven run, set `verified-at` to the commit that run proved and adjust `sources` if the driven code moved. Open at most one pull or merge request, and only for corrections with that proof. If no run produced a useful correction, open nothing.
 
 ## Output
 
