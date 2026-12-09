@@ -21,6 +21,8 @@ const DEPS = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|composer\.loc
 // Prose by extension only: a script under docs/ or a served robots.txt is behaviour.
 const DOCS = /\.(md|mdx|rst|adoc)$/i
 const CONFIG = /(^|\/)\.[^/]+$|\.(json|ya?ml|toml|ini|cfg)$|\.config\.[cm]?[jt]s$/
+// A hidden file is still code when it has a code extension; config would exempt it from mutation.
+const HIDDEN_CODE = /(^|\/)\.[^/]+\.([cm]?[jt]sx?|php|phtml|py|rb|go|rs|sh|bash|java|kt|kts|scala|cs|swift|c|cc|cpp|h|hpp|pl|lua|ex|exs|vue|svelte)$/i
 
 const isTest = (p) => TEST.some((re) => re.test(p))
 
@@ -46,7 +48,7 @@ export function fileClass(file, baseHas, globs) {
   if (isTest(file.path)) return { cls: 'test' }
   if (DEPS.test(file.path)) return { cls: 'deps' }
   if (DOCS.test(file.path)) return { cls: 'docs' }
-  if (CONFIG.test(file.path)) return { cls: 'config' }
+  if (CONFIG.test(file.path) && !HIDDEN_CODE.test(file.path)) return { cls: 'config' }
   return { cls: 'src' }
 }
 

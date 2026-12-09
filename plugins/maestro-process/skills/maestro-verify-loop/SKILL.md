@@ -23,10 +23,10 @@ If you cannot tell the folder of this SKILL.md, the script is missing, or a comm
 Run every command from the repository root as `node <folder>/scripts/loop.mjs <command>`. The CLI judges commits only: an uncommitted change is an error, so commit or stash first. `<base>` is the branch the change will merge into, for example `origin/master`.
 
 1. `resolve`. State the effective mode in one line, and any `rejected` escalation. In full mode, write the task's promises before changing anything: a JSON file `{"promises": [{"text": "...", "check": "<a command the gate runs>"}, {"text": "...", "runbook": "<runbook folder>", "feature": "<feature file name>"}]}` outside the repository. Each promise says what done means in a form the loop can point at.
-2. Before changing anything: `gate --baseline --base <base>`. A check already red here does not block the change.
+2. Before changing anything: `gate --baseline --base <base>`, adding `--promises <file>` in full mode. That registers the promises; `decide` refuses a promises file that differs from the registered one, so promises are never rewritten after the results are in. A check already red here does not block the change.
 3. Make the change, commit it on your own feature branch, then `gate --base <base>`. Read `newRed`, `notDerivable` and `reasons`.
 4. Red in full mode: fix, commit, then `gate --round <n> --base <base>`. On `discard`, reset your own feature branch to `returnTo` and try a different fix. Never edit an existing test, CI file, loop config or instruction file to get green: the CLI discards that round. When rounds run out, stop and report. In gated mode, show the red output and stop.
-5. A change to production code: `mutate --base <base>`. A surviving mutant on a changed line means the tests do not catch that line breaking; add a test that kills it, commit, and run the gate and `mutate` again. A survivor that no test can kill (the mutant behaves the same) is reported, never hidden.
+5. A change to production code: `mutate --base <base>`. A surviving mutant on a changed line means the tests do not catch that line breaking; add a test that kills it, commit, and run the gate and `mutate` again. A survivor that no test can kill (an equivalent mutant: it behaves the same) gets the mutation tool's disable comment on that line with the reason, for example `// Stryker disable next-line all: <why it is equivalent>`. The CLI lists every ignored mutant on a changed line and keeps the change gated, so a human reads the reason; never use the comment to silence a mutant a test could kill.
 6. `decide --base <base>`, adding `--promises <file>` in full mode. Read `promiseGaps`. On `merge`, merge with the project's usual command. On `gated`, present the exact merge command and wait for approval. On `stop`, report the reasons and do nothing else.
 
 ## Runbooks
@@ -39,7 +39,7 @@ A one way door, such as a data migration, a delete of stored data, a release, a 
 
 ## For the owner
 
-`queue` lists the merges waiting for the owner's review. `report` prints runs, verdicts, kept and discarded rounds, labelled defects and `eligible` (20 labelled, no defect) per repository and change class. `label <id> ok` or `label <id> defect:<slug>` records the owner's review of a queued merge. Auto merge is granted only by the owner, per repository and change class, in the private user config.
+`queue` lists the merges waiting for the owner's review. `report` prints runs, verdicts, kept and discarded rounds, labelled defects and `eligible` (20 labelled, no defect) per repository and change class. `label <id> ok` or `label <id> defect:<slug>` records the owner's review of a queued merge; only a label typed in a terminal counts, so an agent never labels. Auto merge is granted only by the owner, per repository and change class, in the private user config.
 
 ## Output
 

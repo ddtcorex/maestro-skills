@@ -35,7 +35,9 @@ export function checkPromises(doc, { commands, exists }) {
   list.forEach((p, n) => {
     if (typeof p?.check === 'string') { if (!commands.includes(p.check)) missing.push(`check ${p.check}`) }
     else if (typeof p?.runbook === 'string' && typeof p?.feature === 'string') {
-      if (!exists(`${p.runbook}/features/${p.feature}.md`)) missing.push(`runbook ${p.runbook} feature ${p.feature}`)
+      const rel = `${p.runbook}/features/${p.feature}.md`
+      if (rel.startsWith('/') || rel.split('/').includes('..')) missing.push(`runbook ${p.runbook} feature ${p.feature} escapes the repository`)
+      else if (!exists(rel)) missing.push(`runbook ${p.runbook} feature ${p.feature}`)
     } else missing.push(`promise ${n + 1} names no check or runbook feature`)
   })
   return { ok: missing.length === 0, missing }

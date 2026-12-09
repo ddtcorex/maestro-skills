@@ -113,4 +113,14 @@ describe('loop classify', () => {
     expect(c([f('docs/build.py')]).class).toBe('src')
     expect(c([f('public/robots.txt')]).class).toBe('src')
   })
+
+  it('a dotfile with a code extension is src, not config', () => {
+    expect(c([f('src/.helper.js', 'M')]).class).toBe('src')
+    expect(c([f('lib/.loader.php', 'M')]).class).toBe('src')
+    expect(c([f('.editorconfig', 'M')]).class).toBe('config')
+  })
+
+  it('review M1: hidden code is src for any common code extension, in any case', () => {
+    for (const p of ['.run.sh', 'app/.x.java', 'app/.hook.phtml', '.Foo.JS', 'src/.k.kt']) expect(c([f(p, 'M')]).class, p).toBe('src')
+  })
 })

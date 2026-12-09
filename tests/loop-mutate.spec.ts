@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -99,6 +99,7 @@ describe('loop mutate', () => {
     "const at = process.argv.indexOf('--mutate')",
     "fs.writeFileSync('args.txt', process.argv[at + 1])",
     "if (process.env.FAKE_REPORT !== 'none') { fs.mkdirSync('reports/mutation', { recursive: true }); fs.writeFileSync('reports/mutation/mutation.json', process.env.FAKE_REPORT) }",
+    "if (process.env.FAKE_TOUCH) fs.appendFileSync(process.env.FAKE_TOUCH, 'mutated\\n')",
     "process.exit(Number(process.env.FAKE_EXIT ?? 0))",
   ].join('\n')
   const strykerRepo = (files: Record<string, string>) => {
@@ -120,9 +121,9 @@ describe('loop mutate', () => {
       git(repo, 'add', '-A')
       git(repo, 'commit', '-q', '-m', 'change')
     }
-    const cli = (cmd: string, args: string[], fake: { report?: unknown, exit?: number } = {}) => JSON.parse(execFileSync('node', [loopScript, cmd, ...args], {
+    const cli = (cmd: string, args: string[], fake: { report?: unknown, exit?: number, touch?: string } = {}) => JSON.parse(execFileSync('node', [loopScript, cmd, ...args], {
       cwd: repo, encoding: 'utf8',
-      env: { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json'), FAKE_REPORT: fake.report === undefined ? 'none' : JSON.stringify(fake.report), FAKE_EXIT: String(fake.exit ?? 0) },
+      env: { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json'), FAKE_REPORT: fake.report === undefined ? 'none' : typeof fake.report === 'string' ? fake.report : JSON.stringify(fake.report), FAKE_EXIT: String(fake.exit ?? 0), FAKE_TOUCH: fake.touch ?? '' },
     }))
     return { repo, state, change, cli, args: () => readFileSync(join(repo, 'args.txt'), 'utf8') }
   }
@@ -176,5 +177,46 @@ describe('loop mutate', () => {
     const d = strykerRepo({ 'docs/x.md': 'a\n' })
     d.change({ 'docs/x.md': 'b\n' })
     expect(d.cli('mutate', ['--base', 'master'])).toMatchObject({ passed: true, reasons: ['no src change'] })
+  })
+
+  it('ignored mutants on changed lines fail the proof and are listed with their reason', () => {
+    const r = strykerRepo({ 'src/a.js': 'a\n' })
+    r.change({ 'src/a.js': 'b\n' })
+    const report = { files: { 'src/a.js': { mutants: [
+      { status: 'Ignored', mutatorName: 'ArithmeticOperator', statusReason: 'adding zero is an equivalent mutant', location: { start: { line: 1 } } },
+      { status: 'Killed', mutatorName: 'X', location: { start: { line: 1 } } },
+    ] } } }
+    expect(r.cli('mutate', ['--base', 'master'], { report })).toMatchObject({
+      passed: false, reasons: ['ignored'], survived: [],
+      ignored: [{ file: 'src/a.js', line: 1, mutator: 'ArithmeticOperator', reason: 'adding zero is an equivalent mutant' }],
+    })
+  })
+
+  it('a path the mutation tool would read as a pattern is refused before running', () => {
+    const r = strykerRepo({ 'src/a,b.js': 'a\n' })
+    r.change({ 'src/a,b.js': 'b\n' })
+    expect(r.cli('mutate', ['--base', 'master'])).toMatchObject({ passed: false, reasons: ['path the mutation tool cannot scope: src/a,b.js'] })
+    expect(existsSync(join(r.repo, 'args.txt'))).toBe(false)
+  })
+
+  it('changes the tool leaves in the tree fail the proof and are left for a human', () => {
+    const r = strykerRepo({ 'src/a.js': 'a\n' })
+    r.change({ 'src/a.js': 'b\n' })
+    expect(r.cli('mutate', ['--base', 'master'], { report: killedIn('src/a.js'), touch: 'src/a.js' }))
+      .toMatchObject({ passed: false, reasons: ['the mutation tool left changes in the tree: src/a.js'] })
+    expect(readFileSync(join(r.repo, 'src/a.js'), 'utf8')).toBe('b\nmutated\n')
+  })
+
+  it('review M2: a path with a colon, backslash or leading hash is refused', () => {
+    const r = strykerRepo({ 'src/a:1-2.js': 'a\n' })
+    r.change({ 'src/a:1-2.js': 'b\n' })
+    expect(r.cli('mutate', ['--base', 'master'])).toMatchObject({ passed: false, reasons: ['path the mutation tool cannot scope: src/a:1-2.js'] })
+  })
+
+  it('review M4: an unreadable report still gets the tree check', () => {
+    const r = strykerRepo({ 'src/a.js': 'a\n' })
+    r.change({ 'src/a.js': 'b\n' })
+    expect(r.cli('mutate', ['--base', 'master'], { report: 'not json {', touch: 'src/a.js' }))
+      .toMatchObject({ passed: false, reasons: ['unreadable stryker report', 'the mutation tool left changes in the tree: src/a.js'] })
   })
 })

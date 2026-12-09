@@ -44,18 +44,28 @@ export function strykerArgs(ranges, cwd) {
   return args
 }
 
-export function survivors(report, ranges) {
+function onChanged(report, ranges, statuses) {
   const out = []
   for (const [file, list] of ranges) {
     for (const m of report.files?.[file]?.mutants ?? []) {
       const line = m.location?.start?.line
       const end = m.location?.end?.line ?? line
-      if ((m.status === 'Survived' || m.status === 'NoCoverage') && list.some(([s, e]) => line <= e && end >= s)) {
-        out.push({ file, line, mutator: m.mutatorName, status: m.status })
-      }
+      if (statuses.includes(m.status) && list.some(([s, e]) => line <= e && end >= s)) out.push({ file, line, m })
     }
   }
   return out
+}
+
+export function survivors(report, ranges) {
+  return onChanged(report, ranges, ['Survived', 'NoCoverage']).map(({ file, line, m }) => ({ file, line, mutator: m.mutatorName, status: m.status }))
+}
+
+/**
+ * Mutants a disable comment switched off. A comment in the diff is written by
+ * the same agent the proof judges, so an ignored mutant goes to a human.
+ */
+export function ignoredMutants(report, ranges) {
+  return onChanged(report, ranges, ['Ignored']).map(({ file, line, m }) => ({ file, line, mutator: m.mutatorName, reason: m.statusReason ?? '' }))
 }
 
 const defaultExec = (bin, args, cwd) => spawnSync(bin, args, { cwd, stdio: 'ignore', timeout: 30 * 60 * 1000 })
@@ -65,7 +75,7 @@ export function runMutation({ cwd, base, protectedPaths = [], exec = defaultExec
   const globs = [...DEFAULT_PROTECTED, ...protectedPaths]
   const baseHas = baseHasFor(cwd, base)
   const src = diffFiles(cwd, base).filter((f) => f.status !== 'D' && fileClass(f, baseHas, globs).cls === 'src').map((f) => f.path)
-  const result = (fields) => ({ adapter: null, passed: false, survived: [], mutated: [], ...fields })
+  const result = (fields) => ({ adapter: null, passed: false, survived: [], ignored: [], mutated: [], ...fields })
   if (src.length === 0) return result({ passed: true, reasons: ['no src change'] })
 
   // Paths come from -z output and each file is diffed on its own, so no header is ever parsed.
@@ -79,21 +89,37 @@ export function runMutation({ cwd, base, protectedPaths = [], exec = defaultExec
   const mutated = [...ranges.keys()]
   if (ranges.size === 0) return result({ mutated, reasons: gaps })
 
+  // --mutate splits on commas and reads glob characters, so such a path would not be scoped.
+  const unscopable = mutated.filter((p) => /[,{}[\]!*?():\\]|(^|\/)#/.test(p))
+  if (unscopable.length) return result({ mutated, reasons: unscopable.map((p) => `path the mutation tool cannot scope: ${p}`) })
   const adapter = pickAdapter(cwd)
   if (!adapter.id) return result({ mutated, reasons: [adapter.reason, ...gaps] })
   if (existsSync(join(cwd, REPORT))) return result({ adapter: adapter.id, mutated, reasons: ['an earlier reports/mutation/mutation.json exists; move it away first'] })
 
   const created = ['reports', join('reports', 'mutation'), '.stryker-tmp'].filter((p) => !existsSync(join(cwd, p)))
+  let outcome
   try {
     const r = exec(join(cwd, 'node_modules', '.bin', 'stryker'), strykerArgs(ranges, cwd), cwd)
-    if (r.error || r.status !== 0) return result({ adapter: adapter.id, mutated, reasons: [`stryker exit ${r.status ?? r.signal ?? r.error?.code}`] })
-    if (!existsSync(join(cwd, REPORT))) return result({ adapter: adapter.id, mutated, reasons: ['stryker produced no report'] })
-    const report = JSON.parse(readFileSync(join(cwd, REPORT), 'utf8'))
-    const survived = survivors(report, ranges)
-    const reasons = [...(survived.length ? ['survived'] : []), ...mutated.filter((f) => !report.files?.[f]).map((f) => `not in report ${f}`), ...gaps]
-    return { adapter: adapter.id, passed: reasons.length === 0, survived, mutated, reasons }
+    if (r.error || r.status !== 0) outcome = result({ adapter: adapter.id, mutated, reasons: [`stryker exit ${r.status ?? r.signal ?? r.error?.code}`] })
+    else if (!existsSync(join(cwd, REPORT))) outcome = result({ adapter: adapter.id, mutated, reasons: ['stryker produced no report'] })
+    else {
+      let report
+      try { report = JSON.parse(readFileSync(join(cwd, REPORT), 'utf8')) } catch { report = null }
+      if (!report) outcome = result({ adapter: adapter.id, mutated, reasons: ['unreadable stryker report'] })
+      else {
+      const survived = survivors(report, ranges)
+      const ignored = ignoredMutants(report, ranges)
+      const reasons = [...(survived.length ? ['survived'] : []), ...(ignored.length ? ['ignored'] : []), ...mutated.filter((f) => !report.files?.[f]).map((f) => `not in report ${f}`), ...gaps]
+      outcome = { adapter: adapter.id, passed: reasons.length === 0, survived, ignored, mutated, reasons }
+      }
+    }
   } finally {
     rmSync(join(cwd, REPORT), { force: true })
     for (const p of created.reverse()) rmSync(join(cwd, p), { recursive: true, force: true })
   }
+  // The tree was clean before the run. Anything left now (an in place run, a custom temp dir) is the tool's,
+  // and possibly mutated source: report it and touch nothing.
+  const left = git(cwd, ['status', '--porcelain', '-z', '--no-renames']).split('\0').filter(Boolean).map((e) => e.slice(3))
+  if (left.length) return { ...outcome, passed: false, reasons: [...outcome.reasons, `the mutation tool left changes in the tree: ${left.join(', ')}`] }
+  return outcome
 }

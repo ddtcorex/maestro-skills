@@ -36,11 +36,11 @@ describe('loop record', () => {
   it('label rejects a free text category', () => {
     const d = dir()
     const id = enqueue(d, { ...run(), by: 'decide' })
-    expect(() => label(d, id, 'defect:Some Text')).toThrow()
+    expect(() => label(d, id, 'defect:Some Text', { terminal: true })).toThrow()
   })
 
   it('label rejects an unknown id', () => {
-    expect(() => label(dir(), 'nope-1', 'ok')).toThrow('unknown queue id')
+    expect(() => label(dir(), 'nope-1', 'ok', { terminal: true })).toThrow('unknown queue id')
   })
 
   it('report aggregates per remote and class', () => {
@@ -50,8 +50,8 @@ describe('loop record', () => {
     appendRun(d, run({ class: 'src', verdict: 'stop', reasons: ['F5-client'] }))
     const a = enqueue(d, { ...run({ verdict: 'merge' }), by: 'decide' })
     const b = enqueue(d, { ...run(), by: 'sample' })
-    label(d, a, 'ok')
-    label(d, b, 'defect:missed-check')
+    label(d, a, 'ok', { terminal: true })
+    label(d, b, 'defect:missed-check', { terminal: true })
     const rows = report(d)
     expect(rows).toContainEqual({ remote: 'github.com/acme/w', class: 'docs', runs: 2, merge: 1, gated: 1, stop: 0, kept: 0, discarded: 0, labelled: 2, defects: 1, eligible: false })
     expect(rows).toContainEqual({ remote: 'github.com/acme/w', class: 'src', runs: 1, merge: 0, gated: 0, stop: 1, kept: 0, discarded: 0, labelled: 0, defects: 0, eligible: false })
@@ -60,8 +60,8 @@ describe('loop record', () => {
   it('a later label replaces an earlier one for the same item', () => {
     const d = dir()
     const id = enqueue(d, { ...run(), by: 'decide' })
-    label(d, id, 'defect:missed-check')
-    label(d, id, 'ok')
+    label(d, id, 'defect:missed-check', { terminal: true })
+    label(d, id, 'ok', { terminal: true })
     expect(report(d)[0]).toMatchObject({ labelled: 1, defects: 0 })
   })
 
@@ -79,7 +79,7 @@ describe('loop record', () => {
     const d = dir()
     const id = enqueue(d, { ...run(), by: 'decide' })
     const cli = (...a: string[]) => JSON.parse(execFileSync('node', [loopScript, 'label', ...a], { cwd: tmpRepo(), encoding: 'utf8', env: { ...process.env, MAESTRO_LOOP_STATE: d } }))
-    expect(cli(id, 'ok')).toEqual({ labelled: id, value: 'ok' })
+    expect(cli(id, 'ok')).toEqual({ labelled: id, value: 'ok', counted: false, note: 'not run from a terminal: recorded, but report and queue count only labels a person typed' })
     expect(cli(id)).toMatchObject({ verdict: 'gated', reasons: ['error'] })
   })
 
@@ -87,18 +87,18 @@ describe('loop record', () => {
     const d = dir()
     const a = enqueue(d, { ...run({ verdict: 'merge' }), by: 'decide' })
     const b = enqueue(d, { ...run({ head: 'bbbbbbb999' }), by: 'sample' })
-    label(d, a, 'ok')
+    label(d, a, 'ok', { terminal: true })
     expect(queue(d)).toEqual([{ id: b, at: '2026-12-09T00:00:00Z', remote: 'github.com/acme/w', head: 'bbbbbbb999', class: 'docs', verdict: 'gated', by: 'sample' }])
   })
 
   it('report marks a class eligible at 20 labelled items with no defect', () => {
     const d = dir()
     const ids = Array.from({ length: 20 }, (_, n) => enqueue(d, { ...run({ head: `h${n}000000` }), by: 'sample' }))
-    ids.slice(0, 19).forEach((id) => label(d, id, 'ok'))
+    ids.slice(0, 19).forEach((id) => label(d, id, 'ok', { terminal: true }))
     expect(report(d)[0]).toMatchObject({ labelled: 19, eligible: false })
-    label(d, ids[19], 'ok')
+    label(d, ids[19], 'ok', { terminal: true })
     expect(report(d)[0]).toMatchObject({ labelled: 20, defects: 0, eligible: true })
-    label(d, ids[0], 'defect:missed-check')
+    label(d, ids[0], 'defect:missed-check', { terminal: true })
     expect(report(d)[0]).toMatchObject({ labelled: 20, defects: 1, eligible: false })
   })
 
@@ -106,5 +106,16 @@ describe('loop record', () => {
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
     const out = JSON.parse(execFileSync('node', [loopScript, 'queue'], { cwd: tmpRepo(), encoding: 'utf8', env: { ...process.env, MAESTRO_LOOP_STATE: state } }))
     expect(out).toEqual({ items: [] })
+  })
+
+  it('a label not typed in a terminal is recorded but never counted', () => {
+    const d = dir()
+    const id = enqueue(d, { ...run(), by: 'decide' })
+    label(d, id, 'ok', { terminal: false })
+    expect(queue(d).map((q) => q.id)).toEqual([id])
+    expect(report(d)).toEqual([])
+    label(d, id, 'defect:missed-check', { terminal: true })
+    label(d, id, 'ok', { terminal: false })
+    expect(report(d)[0]).toMatchObject({ labelled: 1, defects: 1 })
   })
 })
