@@ -97,4 +97,10 @@ describe('loop resolve', () => {
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
     expect(run(join(repo, 'src'), ['resolve'], { MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') })).toMatchObject({ checks: ['make test'] })
   })
+
+  it('project mutation is auto or off, default auto', () => {
+    expect(resolve({}).mutation).toBe('auto')
+    expect(resolve({ project: { mutation: 'off' } }).mutation).toBe('off')
+    expect(() => resolve({ project: { mutation: 'on' } })).toThrow('invalid project.mutation')
+  })
 })
