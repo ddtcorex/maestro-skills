@@ -57,7 +57,7 @@ export function classify({ files, baseHas, protectedPaths = [], maxLines }) {
   return { class: CLASSES[rank], protectedHits, lines }
 }
 
-const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+export const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
 /** Files changed on HEAD since the merge base with `base`. Read only. */
 export function diffFiles(cwd, base) {

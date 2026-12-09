@@ -1,10 +1,10 @@
 // Run log, review queue and human labels. Private files outside every repo.
 // Only decision metadata is written: no message text, no config values.
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-const RUN_KEYS = ['at', 'remote', 'branch', 'head', 'mode', 'class', 'verdict', 'reasons', 'round', 'outcome']
+const RUN_KEYS = ['kind', 'at', 'remote', 'branch', 'head', 'mode', 'class', 'verdict', 'reasons', 'round', 'outcome']
 const QUEUE_KEYS = ['id', 'at', 'remote', 'head', 'class', 'verdict', 'by']
 const CATEGORY = /^[a-z0-9-]{1,40}$/
 
@@ -15,12 +15,29 @@ export function stateDir(env = process.env) {
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]))
 
-function append(dir, file, obj) {
+function privateDir(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   chmodSync(dir, 0o700)
+}
+
+function append(dir, file, obj) {
+  privateDir(dir)
   const path = join(dir, file)
   appendFileSync(path, JSON.stringify(obj) + '\n', { mode: 0o600 })
   chmodSync(path, 0o600)
+}
+
+/** Replace one small JSON state file. */
+export function writeState(dir, file, obj) {
+  privateDir(dir)
+  const path = join(dir, file)
+  writeFileSync(path, JSON.stringify(obj), { mode: 0o600 })
+  chmodSync(path, 0o600)
+}
+
+export function readState(dir, file) {
+  const path = join(dir, file)
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
 }
 
 export function readLines(dir, file) {
@@ -57,8 +74,10 @@ export function report(dir) {
   }
   for (const r of readLines(dir, 'runs.jsonl')) {
     const x = row(r.remote, r.class)
-    x.runs++
-    if (r.verdict in x) x[r.verdict]++
+    if (r.kind !== 'gate') {
+      x.runs++
+      if (r.verdict in x) x[r.verdict]++
+    }
     if (r.outcome === 'keep') x.kept++
     if (r.outcome === 'discard') x.discarded++
   }
