@@ -177,4 +177,17 @@ describe('loop mutate', () => {
     d.change({ 'docs/x.md': 'b\n' })
     expect(d.cli('mutate', ['--base', 'master'])).toMatchObject({ passed: true, reasons: ['no src change'] })
   })
+
+  it('ignored mutants on changed lines fail the proof and are listed with their reason', () => {
+    const r = strykerRepo({ 'src/a.js': 'a\n' })
+    r.change({ 'src/a.js': 'b\n' })
+    const report = { files: { 'src/a.js': { mutants: [
+      { status: 'Ignored', mutatorName: 'ArithmeticOperator', statusReason: 'adding zero is an equivalent mutant', location: { start: { line: 1 } } },
+      { status: 'Killed', mutatorName: 'X', location: { start: { line: 1 } } },
+    ] } } }
+    expect(r.cli('mutate', ['--base', 'master'], { report })).toMatchObject({
+      passed: false, reasons: ['ignored'], survived: [],
+      ignored: [{ file: 'src/a.js', line: 1, mutator: 'ArithmeticOperator', reason: 'adding zero is an equivalent mutant' }],
+    })
+  })
 })
