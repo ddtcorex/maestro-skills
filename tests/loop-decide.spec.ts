@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ciState, decide } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/decide.mjs'
+import { checkPromises, ciState, decide } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/decide.mjs'
 import { resolve } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/resolve.mjs'
 import { git, loopScript, tmpRepo } from './helpers/loop'
 
@@ -20,6 +20,7 @@ const good = () => ({
   lastGate: { head: 'h1', green: true },
   head: 'h1',
   mutation: undefined as undefined | { head: string, passed: boolean },
+  promises: { ok: true, missing: [] as string[] } as undefined | { ok: boolean, missing: string[] },
 })
 type Input = ReturnType<typeof good>
 const only = (change: (i: Input) => void) => { const i = good(); change(i); return decide(i) }
@@ -169,5 +170,37 @@ describe('loop decide', () => {
   it('F10-proof: mutation off keeps the floor hit, and non src classes need no proof', () => {
     expect(only((i) => { src(i); i.mutation = { head: 'h1', passed: true }; i.effective.mutation = 'off' })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
     expect(decide(good())).toEqual({ verdict: 'merge', reasons: [] })
+  })
+
+  it('F12-entry: full mode needs promises that all resolve', () => {
+    expect(only((i) => { i.promises = undefined })).toEqual({ verdict: 'gated', reasons: ['F12-entry'] })
+    expect(only((i) => { i.promises = { ok: false, missing: ['check make e2e'] } })).toEqual({ verdict: 'gated', reasons: ['F12-entry'] })
+    expect(only((i) => { i.promises = undefined; i.effective.mode = 'gated' })).toEqual({ verdict: 'gated', reasons: ['F1-mode'] })
+  })
+
+  it('checkPromises resolves checks against the gate commands and runbook features against files', () => {
+    const ctx = { commands: ['pnpm test', 'pnpm build'], exists: (p: string) => p === 'docs/verification/web/features/login.md' }
+    expect(checkPromises({ promises: [{ text: 'tests pass', check: 'pnpm test' }, { text: 'login works', runbook: 'docs/verification/web', feature: 'login' }] }, ctx)).toEqual({ ok: true, missing: [] })
+    expect(checkPromises({ promises: [{ text: 'e2e', check: 'make e2e' }, { text: 'x', runbook: 'docs/verification/web', feature: 'cart' }, { text: 'vague' }] }, ctx))
+      .toEqual({ ok: false, missing: ['check make e2e', 'runbook docs/verification/web feature cart', 'promise 3 names no check or runbook feature'] })
+    expect(checkPromises({ promises: [] }, ctx)).toEqual({ ok: false, missing: ['no promises'] })
+    expect(checkPromises(null, ctx)).toEqual({ ok: false, missing: ['no promises'] })
+  })
+
+  it('loop.mjs decide reads --promises in full mode and names the gaps', () => {
+    const repo = tmpRepo()
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    writeFileSync(join(state, 'user.json'), JSON.stringify({ mode: 'full', maxMode: 'full' }))
+    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['pnpm test'] }))
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'config')
+    const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'user.json') }
+    const cli = (...a: string[]) => JSON.parse(execFileSync('node', [loopScript, 'decide', '--base', 'master', ...a], { cwd: repo, encoding: 'utf8', env }))
+    expect(cli()).toMatchObject({ promiseGaps: ['no --promises file'] })
+    expect(cli().reasons).toContain('F12-entry')
+    writeFileSync(join(state, 'p.json'), JSON.stringify({ promises: [{ text: 'tests pass', check: 'pnpm test' }] }))
+    const ok = cli('--promises', join(state, 'p.json'))
+    expect(ok.reasons).not.toContain('F12-entry')
+    expect(ok.promiseGaps).toEqual([])
   })
 })

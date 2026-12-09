@@ -2,8 +2,10 @@
 // Verification loop CLI. Every command prints one JSON object on stdout.
 // Any error fails closed: verdict gated, reason error, exit 0.
 import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import { baseHasFor, classify, diffFiles, git } from './classify.mjs'
-import { ciState, decide } from './decide.mjs'
+import { checkPromises, ciState, decide } from './decide.mjs'
 import { checkId, compare, deriveChecks, roundVerdict, runChecks } from './gate.mjs'
 import { appendRun, enqueue, label, queue, readLines, readState, removeState, report, shouldSample, stateDir, writeState } from './record.mjs'
 import { runMutation } from './mutate.mjs'
@@ -92,24 +94,34 @@ function gate({ cwd, flags }) {
   return out
 }
 
+function readPromises(cwd, path, eff) {
+  if (typeof path !== 'string') return { ok: false, missing: ['no --promises file'] }
+  let doc
+  try { doc = JSON.parse(readFileSync(isAbsolute(path) ? path : join(cwd, path), 'utf8')) } catch { return { ok: false, missing: ['unreadable promises file'] } }
+  const commands = eff.checks === 'ci' ? deriveChecks(cwd).commands : eff.checks
+  return checkPromises(doc, { commands, exists: (p) => existsSync(join(cwd, p)) })
+}
+
 function decideCommand({ cwd, flags }) {
   const eff = resolve(readConfigs(cwd))
   const repo = repoFacts(cwd, flags.base)
   const dir = stateDir()
   const cls = classified(cwd, flags.base, eff)
+  const promises = readPromises(cwd, flags.promises, eff)
   const range = `${repo.mergeBase}..HEAD`
   const text = git(cwd, ['log', '--format=%B', range]) + git(cwd, ['diff', `${repo.mergeBase}...HEAD`])
   const out = decide({
     effective: eff, remote: repo.remote, cwd, classified: cls, text,
     ci: ciState(cwd, repo.remote, { head: repo.head }), lastGate: readState(dir, `gate-head-${repo.key}.json`), head: repo.head,
     mutation: readState(dir, `mutate-${repo.head}.json`),
+    promises,
   })
   const at = new Date().toISOString()
   appendRun(dir, { kind: 'decide', at, remote: repo.remote, branch: repo.branch, head: repo.head, mode: eff.mode, class: cls.class, ...out })
   const decided = readLines(dir, 'runs.jsonl').filter((r) => r.kind === 'decide').length
   const by = out.verdict === 'merge' ? 'decide' : shouldSample(decided) ? 'sample' : undefined
   const queued = by && enqueue(dir, { at, remote: repo.remote, head: repo.head, class: cls.class, verdict: out.verdict, by })
-  return { ...out, class: cls.class, protectedHits: cls.protectedHits, lines: cls.lines, mode: eff.mode, rejected: eff.rejected, queued }
+  return { ...out, promiseGaps: promises.missing, class: cls.class, protectedHits: cls.protectedHits, lines: cls.lines, mode: eff.mode, rejected: eff.rejected, queued }
 }
 
 function mutateCommand({ cwd, flags }) {

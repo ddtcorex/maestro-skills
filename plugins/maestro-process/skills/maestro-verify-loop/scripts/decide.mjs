@@ -5,7 +5,7 @@ import { matchGlob } from './classify.mjs'
 
 const STOP = new Set(['F5-client', 'F6-prodhost'])
 
-export function decide({ effective, remote, cwd, classified, text, ci, lastGate, head, mutation }) {
+export function decide({ effective, remote, cwd, classified, text, ci, lastGate, head, mutation, promises }) {
   const floors = [
     ['F1-mode', effective.mode !== 'full'],
     ['F2-grant', !(effective.autoMerge[remote] ?? []).includes(classified.class)],
@@ -17,10 +17,28 @@ export function decide({ effective, remote, cwd, classified, text, ci, lastGate,
     ['F8-ci', ci !== 'green'],
     ['F9-gate', !lastGate || lastGate.head !== head || lastGate.green !== true],
     ['F10-proof', classified.class === 'src' && (effective.mutation === 'off' || mutation?.head !== head || mutation?.passed !== true)],
+    ['F12-entry', effective.mode === 'full' && promises?.ok !== true],
   ]
   const reasons = floors.filter(([, hit]) => hit).map(([id]) => id)
   const verdict = reasons.some((r) => STOP.has(r)) ? 'stop' : reasons.length ? 'gated' : 'merge'
   return { verdict, reasons }
+}
+
+/**
+ * Every promise must name a check the gate runs or a runbook feature file, so
+ * "done" is something the loop can point at. Existence only: F9 proves the checks.
+ */
+export function checkPromises(doc, { commands, exists }) {
+  const list = Array.isArray(doc?.promises) ? doc.promises : []
+  if (list.length === 0) return { ok: false, missing: ['no promises'] }
+  const missing = []
+  list.forEach((p, n) => {
+    if (typeof p?.check === 'string') { if (!commands.includes(p.check)) missing.push(`check ${p.check}`) }
+    else if (typeof p?.runbook === 'string' && typeof p?.feature === 'string') {
+      if (!exists(`${p.runbook}/features/${p.feature}.md`)) missing.push(`runbook ${p.runbook} feature ${p.feature}`)
+    } else missing.push(`promise ${n + 1} names no check or runbook feature`)
+  })
+  return { ok: missing.length === 0, missing }
 }
 
 const defaultExec = (cmd, args, cwd) => spawnSync(cmd, args, { cwd, encoding: 'utf8' })
