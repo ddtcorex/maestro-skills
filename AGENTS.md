@@ -389,3 +389,5 @@ manual release step in the GitHub UI.
   counts and must be kept in step by hand.
 
 - **Always request approval before merge or release:** never merge a PR/MR or publish a release (`git tag`/`pnpm publish`/`gh release`) without an explicit human approval; request review (`gh pr ready` / `gh pr request-review` / ask in chat) and wait for `APPROVED`.
+
+- **Auto merge exception:** a merge may proceed without a per merge approval only when the verification loop CLI's `decide` returned `merge` for the current HEAD, with effective mode full, an owner grant for the diff's change class in this repo, every floor passed and CI green. Tags, publishes, releases and merges that deploy to production stay human approved. Every auto merge is recorded in the loop's review queue.
