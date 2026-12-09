@@ -51,6 +51,7 @@ describe('maestro-process contract', () => {
     for (const section of ['Launch', 'Doctor', 'Drive', 'Evidence', 'Cleanup', 'Helpers']) expect(raw, section).toContain(section)
     expect(raw).toMatch(/read on demand/i)
     for (const token of ['verified-at', 'sources']) expect(raw, token).toContain(token)
+    for (const token of ['empty data dir', 'not ready', 'Never weaken a journey', 'stand-in']) expect(raw, token).toContain(token)
     expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
   })
 
