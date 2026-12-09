@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { CLASSES } from './classify.mjs'
 
 const MODES = ['gated', 'full']
 export const USER_KEYS = ['mode', 'maxMode', 'autoMerge', 'floors', 'maxFixRounds', 'maxAutoMergeLines']
@@ -23,11 +24,23 @@ function mode(value, scope) {
 
 const rank = (m) => MODES.indexOf(m)
 
+const isStrings = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string')
+const isCount = (v, min) => Number.isInteger(v) && v >= min
+const isGrants = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+  && Object.values(v).every((list) => isStrings(list) && list.every((c) => CLASSES.includes(c)))
+
+function checkTypes(obj, rules, scope) {
+  for (const [key, ok] of rules) if (obj?.[key] !== undefined && !ok(obj[key])) throw new Error(`invalid ${scope}.${key}`)
+}
+
 /** Effective loop config. Throws on any key or value outside the schema. */
 export function resolve({ user, project, userPath, projectPath } = {}) {
   checkKeys(user, USER_KEYS, 'user')
   checkKeys(project, PROJECT_KEYS, 'project')
   checkKeys(user?.floors, FLOOR_KEYS, 'user.floors')
+  checkTypes(user, [['autoMerge', isGrants], ['maxFixRounds', (v) => isCount(v, 1)], ['maxAutoMergeLines', (v) => isCount(v, 0)]], 'user')
+  checkTypes(user?.floors, [['clientPathPatterns', isStrings], ['productionHosts', isStrings]], 'user.floors')
+  checkTypes(project, [['protectedPaths', isStrings], ['deploysOnMerge', (v) => typeof v === 'boolean']], 'project')
 
   const maxMode = mode(user?.maxMode, 'user.maxMode') ?? 'gated'
   const rejected = []

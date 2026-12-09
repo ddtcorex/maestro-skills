@@ -78,7 +78,7 @@ describe('loop decide', () => {
   })
 
   it('ciState maps a GitHub rollup', () => {
-    const gh = (rollup: unknown[]) => ({ exec: () => ({ status: 0, stdout: JSON.stringify({ statusCheckRollup: rollup }) }) })
+    const gh = (rollup: unknown[]) => ({ head: 'h1', exec: () => ({ status: 0, stdout: JSON.stringify({ headRefOid: 'h1', statusCheckRollup: rollup }) }) })
     expect(ciState('/', REMOTE, gh([]))).toBe('unknown')
     expect(ciState('/', REMOTE, gh([{ status: 'COMPLETED', conclusion: 'SUCCESS' }, { state: 'SUCCESS' }, { status: 'COMPLETED', conclusion: 'SKIPPED' }]))).toBe('green')
     expect(ciState('/', REMOTE, gh([{ status: 'COMPLETED', conclusion: 'FAILURE' }]))).toBe('red')
@@ -86,7 +86,7 @@ describe('loop decide', () => {
   })
 
   it('ciState maps a GitLab head pipeline', () => {
-    const gl = (status: string | null) => ({ exec: () => ({ status: 0, stdout: JSON.stringify({ head_pipeline: status && { status } }) }) })
+    const gl = (status: string | null) => ({ head: 'h1', exec: () => ({ status: 0, stdout: JSON.stringify({ sha: 'h1', head_pipeline: status && { status } }) }) })
     expect(ciState('/', 'gitlab.example.com/g/p', gl('success'))).toBe('green')
     expect(ciState('/', 'gitlab.example.com/g/p', gl('failed'))).toBe('red')
     expect(ciState('/', 'gitlab.example.com/g/p', gl('running'))).toBe('pending')
@@ -96,15 +96,15 @@ describe('loop decide', () => {
 
   it('ciState unknown when gh is missing', () => {
     const exec = () => { throw Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' }) }
-    expect(ciState('/', REMOTE, { exec })).toBe('unknown')
+    expect(ciState('/', REMOTE, { exec, head: 'h1' })).toBe('unknown')
   })
 
   it('ciState unknown when gh is not authenticated', () => {
-    expect(ciState('/', REMOTE, { exec: () => ({ status: 1, stdout: '' }) })).toBe('unknown')
+    expect(ciState('/', REMOTE, { head: 'h1', exec: () => ({ status: 1, stdout: '' }) })).toBe('unknown')
   })
 
   it('ciState unknown without a remote', () => {
-    expect(ciState('/', 'none', { exec: () => ({ status: 0, stdout: '{}' }) })).toBe('unknown')
+    expect(ciState('/', 'none', { head: 'h1', exec: () => ({ status: 0, stdout: '{}' }) })).toBe('unknown')
   })
 
   it('loop.mjs decide in a repo without config gates and logs the run', () => {
@@ -126,5 +126,29 @@ describe('loop decide', () => {
   it('loop.mjs decide without --base fails closed', () => {
     const out = JSON.parse(execFileSync('node', [loopScript, 'decide'], { cwd: tmpRepo(), encoding: 'utf8' }))
     expect(out).toMatchObject({ verdict: 'gated', reasons: ['error'] })
+  })
+
+  it('review C2: decide on a dirty working tree fails closed', () => {
+    const repo = tmpRepo()
+    writeFileSync(join(repo, 'README.md'), 'uncommitted\n')
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') }
+    const out = JSON.parse(execFileSync('node', [loopScript, 'decide', '--base', 'master'], { cwd: repo, encoding: 'utf8', env }))
+    expect(out).toMatchObject({ verdict: 'gated', reasons: ['error'] })
+    expect(out.error).toContain('uncommitted')
+  })
+
+  it('review I3: CI for a different head than local HEAD is unknown', () => {
+    const exec = () => ({ status: 0, stdout: JSON.stringify({ headRefOid: 'other', statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }] }) })
+    expect(ciState('/', REMOTE, { exec, head: 'h1' })).toBe('unknown')
+    const same = () => ({ status: 0, stdout: JSON.stringify({ headRefOid: 'h1', statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }] }) })
+    expect(ciState('/', REMOTE, { exec: same, head: 'h1' })).toBe('green')
+    const gl = () => ({ status: 0, stdout: JSON.stringify({ sha: 'other', head_pipeline: { status: 'success' } }) })
+    expect(ciState('/', 'gitlab.example.com/g/p', { exec: gl, head: 'h1' })).toBe('unknown')
+  })
+
+  it('review I4: an unlisted check conclusion is unknown, not green', () => {
+    const exec = () => ({ status: 0, stdout: JSON.stringify({ headRefOid: 'h1', statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'STALE' }] }) })
+    expect(ciState('/', REMOTE, { exec, head: 'h1' })).toBe('unknown')
   })
 })

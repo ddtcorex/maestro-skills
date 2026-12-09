@@ -24,6 +24,7 @@ export function decide({ effective, remote, cwd, classified, text, ci, lastGate,
 
 const defaultExec = (cmd, args, cwd) => spawnSync(cmd, args, { cwd, encoding: 'utf8' })
 
+const GREEN = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED'])
 const RED = new Set(['FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 const PENDING = new Set(['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED'])
 
@@ -33,7 +34,7 @@ function github(rollup) {
   const states = rollup.map((c) => (c.status && c.status !== 'COMPLETED' ? c.status : c.conclusion || c.state || ''))
   if (states.some((s) => RED.has(s))) return 'red'
   if (states.some((s) => PENDING.has(s) || s === '')) return 'pending'
-  return 'green'
+  return states.every((s) => GREEN.has(s)) ? 'green' : 'unknown'
 }
 
 function gitlab(pipeline) {
@@ -45,16 +46,17 @@ function gitlab(pipeline) {
   return 'unknown'
 }
 
-/** CI state of the open PR or MR for HEAD; anything uncertain is unknown. */
-export function ciState(cwd, remote, { exec = defaultExec } = {}) {
-  if (!remote || remote === 'none') return 'unknown'
+/** CI state of the open PR or MR, only when its head is local HEAD; anything uncertain is unknown. */
+export function ciState(cwd, remote, { exec = defaultExec, head } = {}) {
+  if (!remote || remote === 'none' || !head) return 'unknown'
   try {
     const isGithub = remote.startsWith('github.com/')
     const r = isGithub
-      ? exec('gh', ['pr', 'view', '--json', 'statusCheckRollup'], cwd)
+      ? exec('gh', ['pr', 'view', '--json', 'statusCheckRollup,headRefOid'], cwd)
       : exec('glab', ['mr', 'view', '--output', 'json'], cwd)
     if (r.error || r.status !== 0) return 'unknown'
     const data = JSON.parse(r.stdout)
+    if ((isGithub ? data.headRefOid : data.sha) !== head) return 'unknown'
     return isGithub ? github(data.statusCheckRollup ?? []) : gitlab(data.head_pipeline)
   } catch {
     return 'unknown'

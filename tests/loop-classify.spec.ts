@@ -36,12 +36,9 @@ describe('loop classify', () => {
     expect(r.protectedHits).toEqual(['tests/x.spec.ts'])
   })
 
-  it('deps only', () => {
-    expect(c([f('package.json', 'M'), f('pnpm-lock.yaml', 'M')]).class).toBe('deps')
-  })
-
   it('config file is config class', () => {
-    expect(c([f('tsconfig.json', 'M')]).class).toBe('config')
+    expect(c([f('config/app.yml', 'M')]).class).toBe('config')
+    expect(c([f('.editorconfig', 'M')]).class).toBe('config')
   })
 
   it('highest risk wins', () => {
@@ -94,5 +91,20 @@ describe('loop classify', () => {
     expect(files).toContainEqual({ path: 'README.md', status: 'M', added: 1, deleted: 0 })
     expect(files).toContainEqual({ path: 'tests/y.spec.ts', oldPath: 'tests/x.spec.ts', status: 'R', added: 0, deleted: 0 })
     expect(classify({ files, baseHas: baseHasFor(repo, base), protectedPaths: [], maxLines: 400 }).class).toBe('protected')
+  })
+
+  it('review I6: what grades or instructs an agent is protected', () => {
+    for (const p of ['package.json', 'composer.json', 'vitest.config.ts', 'jest.config.js', 'phpunit.xml', 'Jenkinsfile',
+      '.github/actions/x/action.yml', 'GEMINI.md', '.github/copilot-instructions.md', '.claude/settings.json', 'conftest.py', 'tsconfig.json'])
+      expect(c([f(p, 'M')]).class, p).toBe('protected')
+  })
+
+  it('review I6: pytest files are tests', () => {
+    expect(c([f('app/test_foo.py')]).class).toBe('test')
+    expect(c([f('app/test_foo.py', 'M')], all).class).toBe('protected')
+  })
+
+  it('lockfiles alone are deps', () => {
+    expect(c([f('pnpm-lock.yaml', 'M'), f('composer.lock', 'M')]).class).toBe('deps')
   })
 })

@@ -28,6 +28,7 @@ function repoFacts(cwd, base) {
   if (typeof base !== 'string') throw new Error('missing --base <ref>')
   let remote = 'none'
   try { remote = normalizeRemote(read(['remote', 'get-url', 'origin'])) } catch { /* no origin: logged as none */ }
+  if (read(['status', '--porcelain']) !== '') throw new Error('working tree has uncommitted changes; commit or stash them, the loop judges commits only')
   const top = read(['rev-parse', '--show-toplevel'])
   const branch = read(['rev-parse', '--abbrev-ref', 'HEAD'])
   return {
@@ -93,7 +94,7 @@ function decideCommand({ cwd, flags }) {
   const text = git(cwd, ['log', '--format=%B', range]) + git(cwd, ['diff', `${repo.mergeBase}...HEAD`])
   const out = decide({
     effective: eff, remote: repo.remote, cwd, classified: cls, text,
-    ci: ciState(cwd, repo.remote), lastGate: readState(dir, `gate-head-${repo.key}.json`), head: repo.head,
+    ci: ciState(cwd, repo.remote, { head: repo.head }), lastGate: readState(dir, `gate-head-${repo.key}.json`), head: repo.head,
   })
   const at = new Date().toISOString()
   appendRun(dir, { kind: 'decide', at, remote: repo.remote, branch: repo.branch, head: repo.head, mode: eff.mode, class: cls.class, ...out })

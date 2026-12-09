@@ -79,4 +79,14 @@ describe('loop resolve', () => {
     const out = run(tmpRepo(), ['nope'])
     expect(out).toMatchObject({ verdict: 'gated', reasons: ['error'] })
   })
+
+  it('review I5: wrong value types throw instead of opening a floor', () => {
+    expect(() => resolve({ user: { maxAutoMergeLines: 'x' } })).toThrow('invalid user.maxAutoMergeLines')
+    expect(() => resolve({ user: { maxFixRounds: 0 } })).toThrow('invalid user.maxFixRounds')
+    expect(() => resolve({ project: { deploysOnMerge: 'true' } })).toThrow('invalid project.deploysOnMerge')
+    expect(() => resolve({ project: { protectedPaths: 'a/**' } })).toThrow('invalid project.protectedPaths')
+    expect(() => resolve({ user: { floors: { productionHosts: 'x' } } })).toThrow('invalid user.floors.productionHosts')
+    expect(() => resolve({ user: { autoMerge: { 'github.com/a/b': 'docs' } } })).toThrow('invalid user.autoMerge')
+    expect(() => resolve({ user: { autoMerge: { 'github.com/a/b': ['everything'] } } })).toThrow('invalid user.autoMerge')
+  })
 })

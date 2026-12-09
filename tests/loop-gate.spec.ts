@@ -124,4 +124,51 @@ describe('loop gate', () => {
 
     expect(cli('--round', '6')).toMatchObject({ verdict: 'gated', reasons: ['error'] })
   })
+
+  it('review C1: a job guarded by if or environment is not derived', () => {
+    const dir = withFile('.github/workflows/ci.yml', [
+      'on: [push, pull_request]', 'jobs:', '  test:', '    steps:', '      - run: pnpm test',
+      '  deploy:', "    if: github.ref == 'refs/heads/main'", '    steps:', '      - run: ./deploy.sh production',
+      '  stage:', '    environment: staging', '    steps:', '      - run: ./stage.sh', '',
+    ].join('\n'))
+    const out = deriveChecks(dir)
+    expect(out.commands).toEqual(['pnpm test'])
+    expect(out.notDerivable).toEqual(['github job deploy: if or environment not evaluated', 'github job stage: if or environment not evaluated'])
+  })
+
+  it('review C1: a step guarded by if takes its whole job out', () => {
+    const dir = withFile('.github/workflows/ci.yml', 'on: pull_request\njobs:\n  a:\n    steps:\n      - run: pnpm test\n      - if: always()\n        run: ./cleanup.sh\n')
+    const out = deriveChecks(dir)
+    expect(out.commands).toEqual([])
+    expect(out.notDerivable).toEqual(['github job a: if or environment not evaluated'])
+  })
+
+  it('review C1: a manual or environment GitLab job is not derived', () => {
+    const dir = withFile('.gitlab-ci.yml', 'unit:\n  script: make test\nship:\n  when: manual\n  script:\n    - rsync -a dist/ prod:/srv\nprod:\n  environment: production\n  script: ./deploy.sh\n')
+    const out = deriveChecks(dir)
+    expect(out.commands).toEqual(['make test'])
+    expect(out.notDerivable).toHaveLength(2)
+  })
+
+  it('review C1: a derived destructive or remote command is not run', () => {
+    const dir = withFile('.github/workflows/ci.yml', 'on: pull_request\njobs:\n  a:\n    steps:\n      - run: git clean -fdx\n      - run: pnpm test\n      - run: scp a b:/c\n')
+    const out = deriveChecks(dir)
+    expect(out.commands).toEqual(['pnpm test'])
+    expect(out.notDerivable).toHaveLength(2)
+  })
+
+  it('review I6: a local composite action is not derivable', () => {
+    const dir = withFile('.github/workflows/ci.yml', 'on: pull_request\njobs:\n  a:\n    steps:\n      - uses: ./.github/actions/test\n')
+    expect(deriveChecks(dir).notDerivable).toEqual(['local action ./.github/actions/test'])
+  })
+
+  it('review C2: gate on a dirty working tree fails closed', () => {
+    const repo = tmpRepo()
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['true'] }))
+    const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') }
+    const out = JSON.parse(execFileSync('node', [loopScript, 'gate', '--base', 'master'], { cwd: repo, encoding: 'utf8', env }))
+    expect(out).toMatchObject({ verdict: 'gated', reasons: ['error'] })
+    expect(out.error).toContain('uncommitted')
+  })
 })

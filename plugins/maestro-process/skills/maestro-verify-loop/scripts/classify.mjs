@@ -4,13 +4,20 @@ import { execFileSync } from 'node:child_process'
 
 export const CLASSES = ['docs', 'test', 'deps', 'config', 'src', 'large', 'protected']
 
+// What grades a change (CI, test runners, linters, type checks, manifests with scripts)
+// and what instructs an agent. A change to any of them can weaken the evaluator.
 export const DEFAULT_PROTECTED = [
-  '.github/workflows/**', '.gitlab-ci.yml', 'maestro-loop.json', '**/AGENTS.md', '**/CLAUDE.md', '**/SKILL.md',
+  '.github/**', '.gitlab-ci.yml', '.gitlab/**', '.circleci/**', 'Jenkinsfile', 'bitbucket-pipelines.yml', 'maestro-loop.json',
+  '**/AGENTS.md', '**/CLAUDE.md', '**/GEMINI.md', '**/SKILL.md', '.claude/**', '.codex/**', '.cursor/**', '.agents/**', '.opencode/**', '.gemini/**',
+  '**/package.json', '**/composer.json', '**/Cargo.toml', '**/pyproject.toml', '**/go.mod', 'Makefile',
+  '**/vitest.config.*', '**/vitest.workspace.*', '**/jest.config.*', '**/playwright.config.*', '**/vite.config.*',
+  '**/tsconfig*.json', '**/eslint.config.*', '**/.eslintrc*', '**/phpunit.xml*', '**/phpstan.neon*', '**/phpcs.xml*',
+  '**/pytest.ini', '**/conftest.py', '**/tox.ini', '**/setup.cfg',
   'stryker.conf.*', 'infection.json*', '.cargo/mutants.toml',
 ]
 
-const TEST = [/(^|\/)(tests?|__tests__|spec)\//, /\.(test|spec)\.[cm]?[jt]sx?$/, /Test\.php$/, /_test\.go$/]
-const DEPS = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|composer\.(json|lock)|Cargo\.(toml|lock)|go\.(mod|sum)|pyproject\.toml|poetry\.lock|requirements[^/]*\.txt|Gemfile(\.lock)?)$/
+const TEST = [/(^|\/)(tests?|__tests__|spec)\//, /\.(test|spec)\.[cm]?[jt]sx?$/, /Test\.php$/, /_test\.go$/, /(^|\/)test_[^/]*\.py$/, /_test\.py$/]
+const DEPS = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|composer\.lock|Cargo\.lock|go\.sum|poetry\.lock|requirements[^/]*\.txt|Gemfile(\.lock)?)$/
 const DOCS = /(^docs\/|\.(md|mdx|rst|txt)$)/i
 const CONFIG = /(^|\/)\.[^/]+$|\.(json|ya?ml|toml|ini|cfg)$|\.config\.[cm]?[jt]s$/
 

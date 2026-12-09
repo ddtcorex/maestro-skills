@@ -20,7 +20,7 @@ If you cannot tell the folder of this SKILL.md, the script is missing, or a comm
 
 ## Steps
 
-Run every command from the repository root as `node <folder>/scripts/loop.mjs <command>`. `<base>` is the branch the change will merge into, for example `origin/master`.
+Run every command from the repository root as `node <folder>/scripts/loop.mjs <command>`. The CLI judges commits only: an uncommitted change is an error, so commit or stash first. `<base>` is the branch the change will merge into, for example `origin/master`.
 
 1. `resolve`. State the effective mode in one line, and any `rejected` escalation.
 2. Before changing anything: `gate --baseline --base <base>`. A check already red here does not block the change.

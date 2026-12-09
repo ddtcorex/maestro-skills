@@ -36,7 +36,7 @@ describe('maestro-process contract', () => {
     const scripts = skillPath('maestro-verify-loop', 'scripts')
     const files = [skillPath('maestro-verify-loop', 'SKILL.md'), ...readdirSync(scripts).map((f) => join(scripts, f))]
     for (const file of files)
-      expect(readFileSync(file, 'utf8'), file).not.toMatch(/CLAUDE_|CODEX_|CLAUDE_PLUGIN_ROOT|~\/\.claude|~\/\.codex|\.claude\/|read_image|agent\.inject|agent\.model\.select|dsh plugin|cordis/)
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/CLAUDE_|CODEX_|CLAUDE_PLUGIN_ROOT|~\/\.claude|~\/\.codex|\$HOME\/\.claude|homedir\(\), '\.claude|read_image|agent\.inject|agent\.model\.select|dsh plugin|cordis/)
   })
 
   it('every floor id in decide.mjs has a test case', () => {
