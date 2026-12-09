@@ -1,0 +1,93 @@
+// Config resolution for the verification loop: defaults, then the user file
+// (the ceiling), then the project file. One schema, unknown keys are errors.
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+const MODES = ['gated', 'full']
+export const USER_KEYS = ['mode', 'maxMode', 'autoMerge', 'floors', 'maxFixRounds', 'maxAutoMergeLines']
+export const PROJECT_KEYS = ['mode', 'checks', 'protectedPaths', 'deploysOnMerge']
+const FLOOR_KEYS = ['clientPathPatterns', 'productionHosts']
+
+function checkKeys(obj, allowed, scope) {
+  if (obj === undefined) return
+  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) throw new Error(`invalid ${scope}: not an object`)
+  for (const k of Object.keys(obj)) if (!allowed.includes(k)) throw new Error(`unknown key ${scope}.${k}`)
+}
+
+function mode(value, scope) {
+  if (value === undefined) return undefined
+  if (!MODES.includes(value)) throw new Error(`invalid ${scope}: ${JSON.stringify(value)}`)
+  return value
+}
+
+const rank = (m) => MODES.indexOf(m)
+
+/** Effective loop config. Throws on any key or value outside the schema. */
+export function resolve({ user, project, userPath, projectPath } = {}) {
+  checkKeys(user, USER_KEYS, 'user')
+  checkKeys(project, PROJECT_KEYS, 'project')
+  checkKeys(user?.floors, FLOOR_KEYS, 'user.floors')
+
+  const maxMode = mode(user?.maxMode, 'user.maxMode') ?? 'gated'
+  const rejected = []
+  let effective = 'gated'
+  for (const [value, scope] of [[user?.mode, 'user.mode'], [project?.mode, 'project.mode']]) {
+    const m = mode(value, scope)
+    if (m === undefined) continue
+    if (rank(m) > rank(maxMode)) { if (!rejected.includes('mode')) rejected.push('mode'); effective = maxMode }
+    else effective = m
+  }
+
+  const checks = project?.checks ?? []
+  if (checks !== 'ci' && !(Array.isArray(checks) && checks.every((c) => typeof c === 'string'))) throw new Error('invalid project.checks')
+
+  return {
+    mode: effective,
+    maxMode,
+    autoMerge: user?.autoMerge ?? {},
+    floors: {
+      clientPathPatterns: user?.floors?.clientPathPatterns ?? [],
+      productionHosts: user?.floors?.productionHosts ?? [],
+    },
+    maxFixRounds: user?.maxFixRounds ?? 5,
+    maxAutoMergeLines: user?.maxAutoMergeLines ?? 400,
+    checks,
+    protectedPaths: project?.protectedPaths ?? [],
+    deploysOnMerge: project?.deploysOnMerge ?? false,
+    rejected,
+    read: [userPath, projectPath].filter((p, i) => p && [user, project][i] !== undefined),
+  }
+}
+
+function readJson(path) {
+  if (!existsSync(path)) return undefined
+  try { return JSON.parse(readFileSync(path, 'utf8')) }
+  catch (e) { throw new Error(`invalid JSON in ${path}: ${e.message}`) }
+}
+
+export function userConfigPath(env = process.env) {
+  if (env.MAESTRO_LOOP_USER_CONFIG) return env.MAESTRO_LOOP_USER_CONFIG
+  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'maestro', 'loop.json')
+}
+
+/** Both config files for a repo; a missing file is undefined. */
+export function readConfigs(cwd, env = process.env) {
+  const userPath = userConfigPath(env)
+  const projectPath = join(cwd, 'maestro-loop.json')
+  return { user: readJson(userPath), project: readJson(projectPath), userPath, projectPath }
+}
+
+/** `host/owner/name` from an ssh or https remote URL. */
+export function normalizeRemote(url) {
+  let s = String(url).trim().replace(/\.git$/, '').replace(/\/$/, '')
+  let host, path
+  const scp = s.match(/^[^@/:]+@([^:/]+):(?!\d+\/)(.+)$/)
+  if (scp) [, host, path] = scp
+  else {
+    const u = new URL(s)
+    host = u.hostname
+    path = u.pathname.replace(/^\//, '')
+  }
+  return `${host.toLowerCase()}/${path}`
+}
