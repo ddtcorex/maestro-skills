@@ -39,7 +39,7 @@ A one way door, such as a data migration, a delete of stored data, a release, a 
 
 ## For the owner
 
-`queue` lists the merges waiting for the owner's review. `report` prints runs, verdicts, kept and discarded rounds, labelled defects and `eligible` (20 labelled, no defect) per repository and change class. `label <id> ok` or `label <id> defect:<slug>` records the owner's review of a queued merge. Auto merge is granted only by the owner, per repository and change class, in the private user config.
+`queue` lists the merges waiting for the owner's review. `report` prints runs, verdicts, kept and discarded rounds, labelled defects and `eligible` (20 labelled, no defect) per repository and change class. `label <id> ok` or `label <id> defect:<slug>` records the owner's review of a queued merge; only a label typed in a terminal counts, so an agent never labels. Auto merge is granted only by the owner, per repository and change class, in the private user config.
 
 ## Output
 

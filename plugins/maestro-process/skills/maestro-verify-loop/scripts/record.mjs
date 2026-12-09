@@ -60,12 +60,15 @@ export function enqueue(dir, item) {
 
 export const shouldSample = (n) => n > 0 && n % 5 === 0
 
-export function label(dir, id, value) {
+export function label(dir, id, value, { terminal = false } = {}) {
   const ok = value === 'ok' || (value.startsWith('defect:') && CATEGORY.test(value.slice(7)))
   if (!ok) throw new Error(`invalid label ${JSON.stringify(value)}; use ok or defect:<lowercase-slug>`)
   if (!readLines(dir, 'queue.jsonl').some((q) => q.id === id)) throw new Error(`unknown queue id ${id}`)
-  append(dir, 'labels.jsonl', { id, value, at: new Date().toISOString() })
+  append(dir, 'labels.jsonl', { id, value, terminal, at: new Date().toISOString() })
 }
+
+// An agent runs without a terminal, so only labels a person typed in one count.
+const humanLabels = (dir) => readLines(dir, 'labels.jsonl').filter((l) => l.terminal === true)
 
 export function report(dir) {
   const rows = new Map()
@@ -83,7 +86,7 @@ export function report(dir) {
     if (r.outcome === 'keep') x.kept++
     if (r.outcome === 'discard') x.discarded++
   }
-  const latest = new Map(readLines(dir, 'labels.jsonl').map((l) => [l.id, l.value]))
+  const latest = new Map(humanLabels(dir).map((l) => [l.id, l.value]))
   for (const q of readLines(dir, 'queue.jsonl')) {
     const v = latest.get(q.id)
     if (v === undefined) continue
@@ -97,6 +100,6 @@ export function report(dir) {
 
 /** Queue items with no label yet, oldest first. */
 export function queue(dir) {
-  const labelled = new Set(readLines(dir, 'labels.jsonl').map((l) => l.id))
+  const labelled = new Set(humanLabels(dir).map((l) => l.id))
   return readLines(dir, 'queue.jsonl').filter((q) => !labelled.has(q.id))
 }

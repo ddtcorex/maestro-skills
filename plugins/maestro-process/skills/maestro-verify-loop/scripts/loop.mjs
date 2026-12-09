@@ -155,8 +155,9 @@ const commands = {
   },
   label: ({ args: [id, value] }) => {
     if (!id || !value) throw new Error('usage: label <queue id> ok|defect:<slug>')
-    label(stateDir(), id, value)
-    return { labelled: id, value }
+    const terminal = process.stdin.isTTY === true
+    label(stateDir(), id, value, { terminal })
+    return terminal ? { labelled: id, value, counted: true } : { labelled: id, value, counted: false, note: 'not run from a terminal: recorded, but report and queue count only labels a person typed' }
   },
 }
 
