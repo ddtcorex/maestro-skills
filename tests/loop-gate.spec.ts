@@ -171,4 +171,49 @@ describe('loop gate', () => {
     expect(out).toMatchObject({ verdict: 'gated', reasons: ['error'] })
     expect(out.error).toContain('uncommitted')
   })
+
+  const roundRepo = () => {
+    const repo = tmpRepo()
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['test ! -f a', 'test ! -f b'] }))
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'config')
+    git(repo, 'checkout', '-q', '-b', 'work')
+    const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') }
+    const cli = (...a: string[]) => JSON.parse(execFileSync('node', [loopScript, 'gate', '--base', 'master', ...a], { cwd: repo, encoding: 'utf8', env }))
+    const commit = (file: string, msg: string) => { writeFileSync(join(repo, file), msg); git(repo, 'add', '.'); git(repo, 'commit', '-q', '-m', msg) }
+    return { repo, state, cli, commit }
+  }
+
+  it('minor: a round after a discard compares with the last kept point, not the discarded commit', () => {
+    const { repo, cli, commit } = roundRepo()
+    cli('--baseline')
+    commit('a', 'a'); commit('b', 'b')
+    cli()
+    const red = git(repo, 'rev-parse', 'HEAD')
+    commit('README.md', 'no gain 1')
+    expect(cli('--round', '1')).toMatchObject({ outcome: 'discard', returnTo: red })
+    commit('README.md', 'no gain 2')
+    expect(cli('--round', '2')).toMatchObject({ outcome: 'discard', returnTo: red })
+  })
+
+  it('minor: a plain gate run starts a new round series', () => {
+    const { repo, cli, commit } = roundRepo()
+    cli('--baseline')
+    commit('a', 'a'); commit('b', 'b')
+    cli()
+    git(repo, 'rm', '-q', 'b'); git(repo, 'commit', '-q', '-m', 'fix b')
+    expect(cli('--round', '1')).toMatchObject({ outcome: 'keep' })
+    commit('b', 'b again')
+    cli()
+    git(repo, 'rm', '-q', 'b'); git(repo, 'commit', '-q', '-m', 'fix b again')
+    expect(cli('--round', '1')).toMatchObject({ outcome: 'keep' })
+  })
+
+  it('minor: gate state keeps no check command text', () => {
+    const { repo, state, cli } = roundRepo()
+    cli('--baseline')
+    const head = git(repo, 'rev-parse', 'HEAD')
+    expect(readFileSync(join(state, `gate-${head}.json`), 'utf8')).not.toContain('test ! -f')
+  })
 })

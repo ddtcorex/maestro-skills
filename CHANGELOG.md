@@ -10,6 +10,11 @@
 ### Fixed
 
 - The 5.4.0 entry named files of a private workspace that this repository does not contain, and stated a deploying merge amendment that never landed. Both statements are removed from that entry.
+- Loop fix rounds now compare with the last kept point, so a second round after a discard no longer judges against the discarded commit; a plain `gate` run starts a new round series.
+- The loop CLI reads the project config, checks and CI files at the repository root when run from a subdirectory.
+- F6 matches a production host in any letter case.
+- Only prose extensions (`.md`, `.mdx`, `.rst`, `.adoc`) are the docs class: a script under `docs/` or a served `robots.txt` is `src`.
+- Gate state files keep a hash of each check command instead of its text.
 
 ## [5.4.0] - 2026-12-09
 

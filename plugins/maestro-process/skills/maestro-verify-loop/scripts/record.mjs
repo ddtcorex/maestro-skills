@@ -1,6 +1,6 @@
 // Run log, review queue and human labels. Private files outside every repo.
 // Only decision metadata is written: no message text, no config values.
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -33,6 +33,10 @@ export function writeState(dir, file, obj) {
   const path = join(dir, file)
   writeFileSync(path, JSON.stringify(obj), { mode: 0o600 })
   chmodSync(path, 0o600)
+}
+
+export function removeState(dir, file) {
+  rmSync(join(dir, file), { force: true })
 }
 
 export function readState(dir, file) {

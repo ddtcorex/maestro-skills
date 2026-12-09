@@ -18,7 +18,8 @@ export const DEFAULT_PROTECTED = [
 
 const TEST = [/(^|\/)(tests?|__tests__|spec)\//, /\.(test|spec)\.[cm]?[jt]sx?$/, /Test\.php$/, /_test\.go$/, /(^|\/)test_[^/]*\.py$/, /_test\.py$/]
 const DEPS = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|composer\.lock|Cargo\.lock|go\.sum|poetry\.lock|requirements[^/]*\.txt|Gemfile(\.lock)?)$/
-const DOCS = /(^docs\/|\.(md|mdx|rst|txt)$)/i
+// Prose by extension only: a script under docs/ or a served robots.txt is behaviour.
+const DOCS = /\.(md|mdx|rst|adoc)$/i
 const CONFIG = /(^|\/)\.[^/]+$|\.(json|ya?ml|toml|ini|cfg)$|\.config\.[cm]?[jt]s$/
 
 const isTest = (p) => TEST.some((re) => re.test(p))

@@ -2,7 +2,7 @@
 
 Instructions for AI agents working in this repository. `CLAUDE.md` at the repo
 root is a symlink to this file, so Claude Code follows the same rules; Codex CLI
-reads `AGENTS.md` directly. Edit `AGENTS.md` only — never edit `CLAUDE.md`
+reads `AGENTS.md` directly. Edit `AGENTS.md` only, never edit `CLAUDE.md`
 directly or replace the symlink with a copy.
 
 ## Workflow: design first, then a plan, then TDD
@@ -90,7 +90,7 @@ Codex `plugin.json`. `tests/plugin-manifests.spec.ts` enforces it.
 ### One SKILL.md format, four incompatible project-level paths, two plugin loaders
 
 Every skill follows the [Agent Skills standard](https://agentskills.io) (a
-`SKILL.md` file with `name`/`description` YAML frontmatter) — a format Claude
+`SKILL.md` file with `name`/`description` YAML frontmatter), a format Claude
 Code, OpenCode, Codex CLI, and GitHub Copilot all read identically. What
 differs is which directory name each tool scans in a *consuming project* for
 loose (non-plugin) skills, and none of them can be pointed at an arbitrary
@@ -108,13 +108,13 @@ A project serving loose skills to both Codex CLI and Antigravity CLI needs no
 extra linking: they read the identical `.agents/skills/` path.
 
 This repo's `plugins/<area>/skills/` folders match **none** of those project-level
-paths — it works for three tools, but for different reasons:
+paths: it works for three tools, but for different reasons:
 
 - **Claude Code**'s *plugin* loader (a separate mechanism from project-level
   skill scanning) specifically looks for `skills/` at plugin root.
 - **Codex CLI**, since its plugin marketplace launch, has an equivalent
-  separate plugin loader — a `.codex-plugin/plugin.json` with its own
-  `skills` pointer — that is likewise independent of the `.agents/skills/`
+  separate plugin loader, a `.codex-plugin/plugin.json` with its own
+  `skills` pointer, that is likewise independent of the `.agents/skills/`
   project-level scan in the table above.
 - **Antigravity CLI** (`agy`) has its own plugin loader too: a
   `.antigravity-plugin/plugin.json` (falls back to a root `plugin.json`;
@@ -134,18 +134,18 @@ OpenCode and GitHub Copilot have no plugin-loader equivalent as of this
 writing. `install.sh` exists to bridge the gap for direct (non-plugin) use on
 those two tools only: it never tries to make one folder satisfy both tools,
 it links per-tool into whichever directory each one actually scans. Claude
-Code, Codex CLI, Antigravity CLI and DSH are not installer targets — each has
+Code, Codex CLI, Antigravity CLI and DSH are not installer targets: each has
 its own plugin loader, and a loose copy linked beside a plugin install
 shadows it with a stale cache. On DSH the Cordis plugin is the single source
 of truth there, so `dsh plugin add` alone is a complete *skill* install. The
-agent preset is a separate step — see the next section.
+agent preset is a separate step; see the next section.
 
 ### The agent preset is a declaration row, not a directory (2026-09-22)
 
 A DSH agent preset is an `@deepseek-ai/dsh-agent-preset` **declaration row**
 carried by some bundle: row id `preset-<id>`, `config` with `id`, `plugins`,
 and optional `name` / `description` / `order`. Nothing reads
-`$DSH_HOME/.agent-presets/<id>/` any more — upstream states it outright:
+`$DSH_HOME/.agent-presets/<id>/` any more; upstream states it outright:
 "Before declaration rows, a user preset was a directory … Nothing reads that
 directory any more."
 
@@ -154,7 +154,7 @@ that dead directory on every boot and log `DSH agent preset installed at …`.
 The write changed nothing and the log misled, so the path, the
 `installPreset` / `installSubagentPreset` / `presetUpgrade` config fields and
 `src/preset-materialize.ts` were removed on 2026-09-29. The shipped profile
-carries the real rows — `preset-maestro-skills` and
+carries the real rows, `preset-maestro-skills` and
 `preset-maestro-skills-subagents` in `~/.dsh/profiles/web/cordis.patch.yml`.
 
 `.dsh-plugin/` still ships (`package.json#files`) and is the **source the
@@ -169,7 +169,7 @@ build if the write path or its success log ever comes back.
 with `disabled: true` stripped from the `tool-subagent-codex` and
 `tool-subagent-claude-code` rows and a `preset.yml` advertising "Maestro
 Skills + Subagents (Codex + Claude)". The shipped base template keeps both rows
-`disabled` (upstream default). The functions are **not called at runtime** —
+`disabled` (upstream default). The functions are **not called at runtime**,
 regenerating the declaration row from the template is a manual edit, and these
 are the tested steps for it.
 
@@ -217,15 +217,15 @@ content, not just as a style check afterward; they govern testing and structure,
 only length. If a `writing-skills` process skill is installed in your agent, load that
 as well, but it is not shipped here and this section stands on its own.
 
-**MUST:** budget ~170–220 words of prose per lesson (a `>` callout or `##` section
-documenting one real finding), excluding code blocks — this hub's own established
+**MUST:** budget ~170-220 words of prose per lesson (a `>` callout or `##` section
+documenting one real finding), excluding code blocks; this hub's own established
 house style. Measure the section in isolation before calling it done:
 ```bash
 sed -n '/## Lesson Heading/,/## Next Heading/p' path/to/file.md | sed '/```/,/```/d' | wc -w
 ```
 This has been missed and fixed after the fact **twice** (0.4.13→0.4.14,
-0.4.14→0.4.15 — see CHANGELOG.md). Both times the overage came from narrating the
-investigation ("first I thought X was the cause, then I discovered Y") — state the
+0.4.14→0.4.15, see CHANGELOG.md). Both times the overage came from narrating the
+investigation ("first I thought X was the cause, then I discovered Y"); state the
 corrected mechanism directly, don't walk the reader through how you got there.
 
 ### `install.sh` design
@@ -236,7 +236,7 @@ modifying it:
 - **Clone-once-to-cache, link-out-per-tool**: clones this repo into
   `~/.maestro-skills` (override: `MAESTRO_SKILLS_HOME`; the legacy
   `AGENT_DEV_SKILLS_HOME` still works when the new var is unset); re-running
-  the same command is the update path (`git pull --ff-only` + re-link) — there
+  the same command is the update path (`git pull --ff-only` + re-link); there
   is no separate `update.sh`. Only tools without a plugin loader are
   installer targets (OpenCode, Copilot): Claude Code, Codex CLI and DSH each
   have their own plugin loader, and a loose copy linked beside a plugin
@@ -246,14 +246,14 @@ modifying it:
   interactive stdin, else fall back to `< /dev/tty` if `[ -t 1 ]` (stdout is
   still a real terminal even though stdin was consumed by the `curl | bash`
   pipe), else silently use defaults (CI-safe). Don't replace this with a
-  plain `read` — it will hang or misbehave under `curl | bash`.
+  plain `read`: it will hang or misbehave under `curl | bash`.
 - **Manifest-based safety**: every path it creates is recorded in
   `$CACHE_DIR/.manifest`. A pre-existing path not in that manifest is treated
-  as user-owned and skipped unless `--force` — this is what stops the
+  as user-owned and skipped unless `--force`; this is what stops the
   installer from clobbering a user's own hand-written skill of the same name.
   Don't remove this check to "simplify" the linking loop.
 - Env vars mirror the flags and are prefixed `MAESTRO_SKILLS_*` (`_HOME`,
-  `_SCOPE`, `_TARGET`, `_SKILLS`, `_MODE`) — keep this prefix if adding new
+  `_SCOPE`, `_TARGET`, `_SKILLS`, `_MODE`); keep this prefix if adding new
   configurable behavior. The old `AGENT_DEV_SKILLS_*` names remain as fallbacks
   for existing setups.
 
@@ -320,7 +320,7 @@ bash install.sh --help
 
 Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`, which
 validates the manifests, extracts the matching `## [X.Y.Z]` section from
-`CHANGELOG.md`, and publishes a GitHub Release automatically — there is no
+`CHANGELOG.md`, and publishes a GitHub Release automatically; there is no
 manual release step in the GitHub UI.
 
 1. Add a new `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`
@@ -368,11 +368,11 @@ manual release step in the GitHub UI.
   `description: |` block scalar, which crippled skill selection in plugin
   mode for all domain skills. `src/frontmatter.ts` folds block scalars and
   `tests/skills-catalog.spec.ts` guards the whole catalog against the
-  filesystem — extend that spec (not ad-hoc greps) when adding catalog rules.
+  filesystem; extend that spec (not ad-hoc greps) when adding catalog rules.
 - **Command samples must match how Govard actually dispatches.** `govard tool`
   is a host-side Cobra command; no Govard binary ships inside project
   containers, so `govard sh -c "govard tool …"` nests a missing binary and
-  always fails. The catalog spec rejects that nesting pattern — keep it that
+  always fails. The catalog spec rejects that nesting pattern; keep it that
   way when writing new command examples.
 - **Do not claim Govard-native coverage the audit subsystem lacks.**
   `govard audit` implements the `lint` check (PHPCS + PHPStan + the pub/media
@@ -388,4 +388,4 @@ manual release step in the GitHub UI.
   from AGENTS.md. `package.json` and `.dsh-plugin/` descriptions still carry
   counts and must be kept in step by hand.
 
-- **Always request approval before merge or release:** never merge a PR/MR or publish a release (`git tag`/`pnpm publish`/`gh release`) without an explicit human approval — request review (`gh pr ready` / `gh pr request-review` / ask in chat) and wait for `APPROVED`.
+- **Always request approval before merge or release:** never merge a PR/MR or publish a release (`git tag`/`pnpm publish`/`gh release`) without an explicit human approval; request review (`gh pr ready` / `gh pr request-review` / ask in chat) and wait for `APPROVED`.

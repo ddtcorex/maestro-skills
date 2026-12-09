@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -88,5 +88,13 @@ describe('loop resolve', () => {
     expect(() => resolve({ user: { floors: { productionHosts: 'x' } } })).toThrow('invalid user.floors.productionHosts')
     expect(() => resolve({ user: { autoMerge: { 'github.com/a/b': 'docs' } } })).toThrow('invalid user.autoMerge')
     expect(() => resolve({ user: { autoMerge: { 'github.com/a/b': ['everything'] } } })).toThrow('invalid user.autoMerge')
+  })
+
+  it('minor: resolve from a subdirectory reads the project config at the repo root', () => {
+    const repo = tmpRepo()
+    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['make test'] }))
+    mkdirSync(join(repo, 'src'))
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    expect(run(join(repo, 'src'), ['resolve'], { MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') })).toMatchObject({ checks: ['make test'] })
   })
 })

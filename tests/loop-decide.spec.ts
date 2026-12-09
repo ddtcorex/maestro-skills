@@ -151,4 +151,8 @@ describe('loop decide', () => {
     const exec = () => ({ status: 0, stdout: JSON.stringify({ headRefOid: 'h1', statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'STALE' }] }) })
     expect(ciState('/', REMOTE, { exec, head: 'h1' })).toBe('unknown')
   })
+
+  it('minor: F6 matches a production host in any letter case', () => {
+    expect(only((i) => { i.text = 'point the cache at SHOP.Example.COM' })).toEqual({ verdict: 'stop', reasons: ['F6-prodhost'] })
+  })
 })

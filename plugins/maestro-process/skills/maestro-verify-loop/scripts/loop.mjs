@@ -4,8 +4,8 @@
 import { createHash } from 'node:crypto'
 import { baseHasFor, classify, diffFiles, git } from './classify.mjs'
 import { ciState, decide } from './decide.mjs'
-import { compare, deriveChecks, roundVerdict, runChecks } from './gate.mjs'
-import { appendRun, enqueue, label, readLines, readState, report, shouldSample, stateDir, writeState } from './record.mjs'
+import { checkId, compare, deriveChecks, roundVerdict, runChecks } from './gate.mjs'
+import { appendRun, enqueue, label, readLines, readState, removeState, report, shouldSample, stateDir, writeState } from './record.mjs'
 import { normalizeRemote, readConfigs, resolve } from './resolve.mjs'
 
 function parseArgs(argv) {
@@ -52,7 +52,7 @@ function gate({ cwd, flags }) {
   const failing = results.filter((r) => !r.ok).length
 
   if (flags.baseline) {
-    writeState(dir, `gate-${repo.head}.json`, { head: repo.head, results })
+    writeState(dir, `gate-${repo.head}.json`, { head: repo.head, results: results.map((r) => ({ id: checkId(r.command), ok: r.ok })) })
     return { head: repo.head, results, notDerivable, newRed: [], preexistingRed: results.filter((r) => !r.ok).map((r) => r.command), green: failing === 0 && results.length > 0 && notDerivable.length === 0 }
   }
 
@@ -71,11 +71,17 @@ function gate({ cwd, flags }) {
     const n = Number(flags.round)
     if (!Number.isInteger(n) || n < 1) throw new Error('--round needs a positive integer')
     if (n > eff.maxFixRounds) throw new Error(`round ${n} exceeds maxFixRounds ${eff.maxFixRounds}`)
-    const last = readState(dir, `round-${repo.key}.json`) ?? readState(dir, `gate-head-${repo.key}.json`)
-    if (!last) throw new Error('no earlier gate run on this branch to compare the round with')
+    // The reference is the last kept point: seeded from the gate run before round 1, moved only on keep.
+    let last = readState(dir, `round-${repo.key}.json`)
+    if (!last) {
+      const prior = readState(dir, `gate-head-${repo.key}.json`)
+      if (!prior) throw new Error('no earlier gate run on this branch to compare the round with')
+      last = { head: prior.head, failing: prior.failing }
+      writeState(dir, `round-${repo.key}.json`, last)
+    }
     Object.assign(out, { round: n, ...roundVerdict({ last, current: { head: repo.head, failing }, protectedHits: cls.protectedHits }) })
     if (out.outcome === 'keep') writeState(dir, `round-${repo.key}.json`, { head: repo.head, failing })
-  }
+  } else removeState(dir, `round-${repo.key}.json`)
 
   writeState(dir, `gate-head-${repo.key}.json`, { head: repo.head, green, failing })
   appendRun(dir, {
@@ -121,7 +127,10 @@ export async function main(argv, { cwd = process.cwd() } = {}) {
     const { command, flags, args } = parseArgs(argv)
     const fn = commands[command]
     if (!fn) throw new Error(`unknown command ${command ?? '(none)'}; expected one of ${Object.keys(commands).join(', ')}`)
-    return await fn({ cwd, flags, args })
+    // Project config, checks and CI files live at the repo root, wherever the agent stands.
+    let root = cwd
+    try { root = git(cwd, ['rev-parse', '--show-toplevel']).trim() } catch { /* not a repo: commands that need one fail later */ }
+    return await fn({ cwd: root, flags, args })
   } catch (e) {
     return { verdict: 'gated', reasons: ['error'], error: e.message }
   }

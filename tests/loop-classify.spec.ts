@@ -107,4 +107,10 @@ describe('loop classify', () => {
   it('lockfiles alone are deps', () => {
     expect(c([f('pnpm-lock.yaml', 'M'), f('composer.lock', 'M')]).class).toBe('deps')
   })
+
+  it('minor: only prose extensions are docs, wherever they live', () => {
+    expect(c([f('docs/a.md')]).class).toBe('docs')
+    expect(c([f('docs/build.py')]).class).toBe('src')
+    expect(c([f('public/robots.txt')]).class).toBe('src')
+  })
 })

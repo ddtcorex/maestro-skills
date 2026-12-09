@@ -1,5 +1,6 @@
 // Checks: derive them from CI or take them from config, run them, compare
 // with a baseline, and keep or discard fix rounds. Never touches git state.
+import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -117,11 +118,14 @@ export function runChecks(commands, { cwd, exec = defaultExec }) {
   })
 }
 
+/** Stable id of a check command, so state files never hold the command text. */
+export const checkId = (command) => createHash('sha256').update(command).digest('hex').slice(0, 16)
+
 export function compare(baseline, current) {
-  const before = new Map((baseline ?? []).map((r) => [r.command, r.ok]))
+  const before = new Map((baseline ?? []).map((r) => [r.id ?? checkId(r.command), r.ok]))
   const red = current.filter((r) => !r.ok).map((r) => r.command)
-  const preexistingRed = red.filter((c) => before.get(c) === false)
-  const newRed = red.filter((c) => before.get(c) !== false)
+  const preexistingRed = red.filter((c) => before.get(checkId(c)) === false)
+  const newRed = red.filter((c) => before.get(checkId(c)) !== false)
   return { newRed, preexistingRed, green: newRed.length === 0 && current.length > 0 }
 }
 
