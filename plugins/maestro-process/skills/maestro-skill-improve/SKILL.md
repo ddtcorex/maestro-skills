@@ -42,7 +42,7 @@ Open at most one pull request containing all proven changes and no unproven ones
 
 ## Gating
 
-This skill stays gated in every surface. It does not read `autoMerge` and does not check `autoMergeRepos`. Even when a loop config allows auto merge, this skill stops at the pull request and waits for a human. A skill that edits skills needs a witness at the last gate.
+This skill stays gated in every surface. It never runs the loop's merge decision and ignores any auto merge grant. Even when the owner granted auto merge for a repository, this skill stops at the pull request and waits for a human. A skill that edits skills needs a witness at the last gate.
 
 ## Output
 

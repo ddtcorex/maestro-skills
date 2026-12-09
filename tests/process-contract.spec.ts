@@ -24,14 +24,26 @@ describe('maestro-process contract', () => {
     expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
   })
 
-  it('maestro-verify-loop pins config keys, precedence and the merge floors', () => {
+  it('maestro-verify-loop delegates mechanics to the CLI', () => {
     const raw = readFileSync(skillPath('maestro-verify-loop', 'SKILL.md'), 'utf8')
-    for (const token of ['mode', 'autoMerge', 'autoMergeRepos', 'floors', 'clientPathPatterns', 'productionHosts', 'oneWayDoor', 'maxFixRounds', 'verifierAgents', 'samplingReview', 'surface', 'checks'])
+    for (const token of ['scripts/loop.mjs', 'resolve', 'gate --baseline', 'gate --round', 'decide', 'label', 'stays gated', 'one way door'])
       expect(raw, token).toContain(token)
-    expect(raw).toMatch(/defaults, then user, then project/i)
-    expect(raw).toMatch(/all floors pass/i)
-    expect(raw).toMatch(/rejected escalation/i)
-    expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
+    for (const gone of ['autoMergeRepos', 'samplingReview', 'clientPathPatterns', 'oneWayDoor']) expect(raw, gone).not.toContain(gone)
+    expect(raw).not.toMatch(/F\d+-/)
+  })
+
+  it('the loop is agent neutral', () => {
+    const scripts = skillPath('maestro-verify-loop', 'scripts')
+    const files = [skillPath('maestro-verify-loop', 'SKILL.md'), ...readdirSync(scripts).map((f) => join(scripts, f))]
+    for (const file of files)
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/CLAUDE_|CODEX_|CLAUDE_PLUGIN_ROOT|~\/\.claude|~\/\.codex|\.claude\/|read_image|agent\.inject|agent\.model\.select|dsh plugin|cordis/)
+  })
+
+  it('every floor id in decide.mjs has a test case', () => {
+    const ids = readFileSync(skillPath('maestro-verify-loop', 'scripts', 'decide.mjs'), 'utf8').match(/F\d+-[a-z]+/g) ?? []
+    expect(ids.length).toBeGreaterThan(0)
+    const spec = readFileSync(join(__dirname, 'loop-decide.spec.ts'), 'utf8')
+    for (const id of new Set(ids)) expect(spec, id).toContain(`'${id}`)
   })
 
   it('maestro-project-verifier pins the six sections and the on demand caveat', () => {

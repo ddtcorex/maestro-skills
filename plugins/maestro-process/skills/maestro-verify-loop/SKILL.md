@@ -1,43 +1,41 @@
 ---
 name: maestro-verify-loop
-description: Use when a change needs a verification loop with configurable gated or full auto modes, including merge decisions and sampling review. Not for a single check, and not for a project that has no gate commands defined.
+description: Use when a change needs a verification loop, either gated or full mode, with fix rounds kept or discarded against a baseline and a merge decision. Not for a single check run once, and not for a merge the owner asked to do by hand.
 compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Verification loop
 
-Run one verification loop for the change in front of you. The loop has two modes. Gated stops at each approval gate. Full auto runs the gates and proofs, fixes red results with one fresh verifier agent, and may auto merge only under the floors below. The agent still decides; this skill does not override a project rule.
+The mechanics live in a CLI next to this file: `scripts/loop.mjs` in the folder of this SKILL.md. It needs Node and nothing else. Every command prints one JSON object. You bring judgment; the CLI brings config, checks, change class, floors and the run log.
 
 ## When not to use
 
-- A single check with no loop: run the project's command directly.
-- No gate commands defined in the project config: ask for them first.
-- A task that needs an irreversible deploy: stop and ask.
+- A single check: run the project's command directly.
+- The owner asked to merge by hand: present the command and stop.
+- No shell or no Node on this host: say so, the loop stays gated.
 
-## Config
+## Fallback
 
-Read two files with your file read tool.
-
-- User scope: `~/.config/maestro/loop.json`, private. It is the ceiling.
-- Project scope: `<repo>/maestro-loop.json`, committed, generic values only. It may tighten the user scope, never raise it.
-
-Keys: `mode` as gated or full, `autoMerge`, `autoMergeRepos`, `floors` with `clientPathPatterns`, `productionHosts` and `oneWayDoor`, `maxFixRounds`, `verifierAgents`, `samplingReview`, `surface`, `checks`. Missing file means defaults: gated, no auto merge, empty allowlist.
-
-Precedence is defaults, then user, then project. A rejected escalation is reported in the loop output, not silently ignored. Never read or print a config value that is not one of these keys.
+If you cannot tell the folder of this SKILL.md, the script is missing, or a command returns `reasons: ["error"]`, the loop stays gated. Say which command failed and why, then continue as a gated loop: run the project's checks yourself, show the output, and stop at the merge.
 
 ## Steps
 
-1. State one line: which mode you are in and which config files you read.
-2. Run each command in `checks` with your shell tool. Record the command and its real output. A command you cannot run is reported by name, not skipped.
-3. Run the mutation proof for each assertion the change touches. A check that has never failed on a known defect is not a check. Use the proof mechanism the project already has; do not invent a second one.
-4. If a check is red in full mode, spawn one fresh verifier agent using your harness delegation tool. Retry at most `maxFixRounds`, never more than `verifierAgents` at once. In gated mode, stop and show the red output.
-5. Decide the merge. Gated mode stops at the approval gate and presents the exact command. Full mode may auto merge only when the repo is in `autoMergeRepos`, `autoMerge` is true, the target branch is allowed by the floors, the project instructions do not forbid it, all floors pass, and every gate and proof is green.
-6. After an auto merge, write the sampling review artifact named by `samplingReview`, keyed by commit SHA, with gate output and proof lines. Report the path.
+Run every command from the repository root as `node <folder>/scripts/loop.mjs <command>`. `<base>` is the branch the change will merge into, for example `origin/master`.
 
-## Floors that force gated mode or a stop
+1. `resolve`. State the effective mode in one line, and any `rejected` escalation.
+2. Before changing anything: `gate --baseline --base <base>`. A check already red here does not block the change.
+3. Make the change, commit it on your own feature branch, then `gate --base <base>`. Read `newRed`, `notDerivable` and `reasons`.
+4. Red in full mode: fix, commit, then `gate --round <n> --base <base>`. On `discard`, reset your own feature branch to `returnTo` and try a different fix. Never edit an existing test, CI file, loop config or instruction file to get green: the CLI discards that round. When rounds run out, stop and report. In gated mode, show the red output and stop.
+5. `decide --base <base>`. On `merge`, merge with the project's usual command. On `gated`, present the exact merge command and wait for approval. On `stop`, report the reasons and do nothing else.
 
-The working directory matches a client path pattern. The message names a production host. The operation is a one way door, including a deploy. No mutation proof exists. A runbook is required by `surface` but absent. A gate command failed or could not run. The repo is not on `autoMergeRepos`. The project instructions forbid an unattended merge. Any floor hit is reported by name.
+## Judgment the CLI cannot make
+
+A one way door, such as a data migration, a delete of stored data, a release, a deploy or a credential change, is your call. It can only tighten the verdict: treat `merge` as `gated`, or `gated` as `stop`. Never loosen one.
+
+## For the owner
+
+`report` prints runs, verdicts, kept and discarded rounds, and labelled defects per repository and change class. `label <id> ok` or `label <id> defect:<slug>` records the owner's review of a queued merge. Auto merge is granted only by the owner, per repository and change class, in the private user config.
 
 ## Output
 
-Emit one decision record: mode, floors hit, agents spawned, gates run, merge choice, sampling review path. Never include message text or config contents.
+One decision record: mode, baseline result, rounds kept and discarded, final gate, the decide verdict with its reasons, and what you did. No message text and no config contents.

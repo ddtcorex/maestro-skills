@@ -45,7 +45,7 @@ outcomes in the PR description as well.
 
 A dual-ecosystem plugin (`maestro-skills`, npm `@ddtcorex/maestro-skills`)
 bundling the Magento 2, Govard and web framework domain skills written here,
-split into one plugin per area (`src/areas.ts`). It carries one small process area, `maestro-process` (four skills trimmed from a third-party MIT process library, no upstream tracking, see its
+split into one plugin per area (`src/areas.ts`). It carries one small process area, `maestro-process` (four process skills trimmed from a third-party MIT process library, no upstream tracking, plus three loop skills written here; see its
 `THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. Distributed via self-listing marketplaces for both
 Claude Code and Codex CLI, and as a DeepSeek Harness Cordis plugin. There is no
 application code beyond `src/` (the Cordis plugin); `tests/` is a vitest suite
