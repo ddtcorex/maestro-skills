@@ -19,7 +19,7 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-magento2` | magento2-dev-core, magento2-backend-dev, magento2-frontend-dev, magento2-hyva-dev, magento2-linter, magento2-code-review, magento2-performance-audit, magento2-security-scan |
 | `maestro-dev-standards` | php-dev-core, ts-dev-core, go-dev-core, rust-dev-core |
 | `maestro-design` | maestro-design, diagram-studio |
-| `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd, verify-loop, project-verifier |
+| `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd, maestro-verify-loop, maestro-project-verifier |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
 
 `maestro-process` is the only area with a hook. Its `hooks/hooks.json` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 1300 characters) that names the six skills and when each applies. Claude Code adds that text to the session context; DSH does not run plugin hooks, so on DSH the same six names must be listed in the agent instructions.
@@ -238,8 +238,8 @@ Changes follow the three phases mandated in [AGENTS.md](AGENTS.md): design
 first, then a task-by-task plan, then strict TDD. Feature branches only; never
 commit to `master` directly. The `maestro-process` plugin carries trimmed skills
 for the first, second and third phase (`maestro-brainstorming`, `maestro-plan`,
-`maestro-execute`, `maestro-tdd`) plus two verification skills (`verify-loop`,
-`project-verifier`); using them is optional.
+`maestro-execute`, `maestro-tdd`) plus two verification skills (`maestro-verify-loop`,
+`maestro-project-verifier`); using them is optional.
 
 ## Credits & Attribution
 

@@ -1,5 +1,5 @@
 ---
-name: project-verifier
+name: maestro-project-verifier
 description: Use when a project needs a local runbook that drives its real app and proves behavior, or when that runbook must be refreshed against source and a live run. Not for a project with no runnable surface.
 compatibility: claude, codex, opencode, copilot, dsh, agy
 ---

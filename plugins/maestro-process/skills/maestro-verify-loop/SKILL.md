@@ -1,5 +1,5 @@
 ---
-name: verify-loop
+name: maestro-verify-loop
 description: Use when a change needs a verification loop with configurable gated or full auto modes, including merge decisions and sampling review. Not for a single check, and not for a project that has no gate commands defined.
 compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
