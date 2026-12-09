@@ -6,7 +6,7 @@ compatibility: claude, codex, opencode, copilot, dsh, agy
 
 # Skill self improvement
 
-Mine repeated corrections and turn each pattern into an enforced rule. This is the fifth step of the verification loop. It improves the harness's own skills and a project's skills from evidence, not from taste.
+Mine repeated corrections and turn each pattern into an enforced rule. It improves the harness's own skills and a project's skills from evidence, not from taste. It is invoked on demand, not called by another skill in this batch.
 
 ## When not to use
 
