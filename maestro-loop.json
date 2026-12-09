@@ -1,5 +1,4 @@
 {
-  "mode": "gated",
   "checks": [
     "pnpm verify",
     "pnpm test",
