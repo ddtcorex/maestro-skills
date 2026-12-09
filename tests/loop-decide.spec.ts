@@ -19,7 +19,8 @@ const good = () => ({
   ci: 'green',
   lastGate: { head: 'h1', green: true },
   head: 'h1',
-  mutation: undefined as undefined | { head: string, passed: boolean },
+  mergeBase: 'm1',
+  mutation: undefined as undefined | { head: string, mergeBase: string, passed: boolean },
   promises: { ok: true, missing: [] as string[] } as undefined | { ok: boolean, missing: string[] },
 })
 type Input = ReturnType<typeof good>
@@ -35,7 +36,7 @@ describe('loop decide', () => {
   })
 
   it('F2-grant: no grant for the class', () => {
-    expect(only((i) => { i.classified.class = 'src'; i.mutation = { head: 'h1', passed: true } })).toEqual({ verdict: 'gated', reasons: ['F2-grant'] })
+    expect(only((i) => { i.classified.class = 'src'; i.mutation = { head: 'h1', mergeBase: 'm1', passed: true } })).toEqual({ verdict: 'gated', reasons: ['F2-grant'] })
   })
 
   it('F2-grant: no grant for the remote', () => {
@@ -162,13 +163,14 @@ describe('loop decide', () => {
 
   it('F10-proof: a src change needs a passed mutation proof for this HEAD', () => {
     expect(only((i) => { src(i) })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
-    expect(only((i) => { src(i); i.mutation = { head: 'h0', passed: true } })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
-    expect(only((i) => { src(i); i.mutation = { head: 'h1', passed: false } })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
-    expect(only((i) => { src(i); i.mutation = { head: 'h1', passed: true } })).toEqual({ verdict: 'merge', reasons: [] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h0', mergeBase: 'm1', passed: true } })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h1', mergeBase: 'm1', passed: false } })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h1', mergeBase: 'm0', passed: true } })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h1', mergeBase: 'm1', passed: true } })).toEqual({ verdict: 'merge', reasons: [] })
   })
 
   it('F10-proof: mutation off keeps the floor hit, and non src classes need no proof', () => {
-    expect(only((i) => { src(i); i.mutation = { head: 'h1', passed: true }; i.effective.mutation = 'off' })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h1', mergeBase: 'm1', passed: true }; i.effective.mutation = 'off' })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
     expect(decide(good())).toEqual({ verdict: 'merge', reasons: [] })
   })
 

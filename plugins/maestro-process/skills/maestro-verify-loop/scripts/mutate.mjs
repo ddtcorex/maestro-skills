@@ -8,21 +8,20 @@ import { DEFAULT_PROTECTED, baseHasFor, diffFiles, fileClass, git } from './clas
 const MUTABLE = /\.[cm]?[jt]sx?$/
 const REPORT = join('reports', 'mutation', 'mutation.json')
 
-/** Added line ranges per new path from `git diff -U0` output. */
-export function changedRanges(diff) {
-  const ranges = new Map()
-  let path = null
+/**
+ * Added line ranges from the `git diff -U0` output of one file. Only `@@` lines
+ * are read: content lines always carry a prefix, so no content can pass for a header.
+ */
+export function hunkRanges(diff) {
+  const out = []
   for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ')) { path = line === '+++ /dev/null' ? null : line.slice(6); continue }
     const hunk = line.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/)
-    if (!hunk || !path) continue
+    if (!hunk) continue
     const start = Number(hunk[1])
     const count = hunk[2] === undefined ? 1 : Number(hunk[2])
-    if (count === 0) continue
-    if (!ranges.has(path)) ranges.set(path, [])
-    ranges.get(path).push([start, start + count - 1])
+    if (count > 0) out.push([start, start + count - 1])
   }
-  return ranges
+  return out
 }
 
 export function pickAdapter(cwd) {
@@ -50,7 +49,8 @@ export function survivors(report, ranges) {
   for (const [file, list] of ranges) {
     for (const m of report.files?.[file]?.mutants ?? []) {
       const line = m.location?.start?.line
-      if ((m.status === 'Survived' || m.status === 'NoCoverage') && list.some(([s, e]) => line >= s && line <= e)) {
+      const end = m.location?.end?.line ?? line
+      if ((m.status === 'Survived' || m.status === 'NoCoverage') && list.some(([s, e]) => line <= e && end >= s)) {
         out.push({ file, line, mutator: m.mutatorName, status: m.status })
       }
     }
@@ -65,21 +65,33 @@ export function runMutation({ cwd, base, protectedPaths = [], exec = defaultExec
   const globs = [...DEFAULT_PROTECTED, ...protectedPaths]
   const baseHas = baseHasFor(cwd, base)
   const src = diffFiles(cwd, base).filter((f) => f.status !== 'D' && fileClass(f, baseHas, globs).cls === 'src').map((f) => f.path)
-  const unmutated = src.filter((p) => !MUTABLE.test(p)).map((p) => `unmutated ${p}`)
-  const all = changedRanges(git(cwd, ['diff', '-U0', '-M', `${base}...HEAD`]))
-  const ranges = new Map([...all].filter(([p]) => src.includes(p) && MUTABLE.test(p)))
+  const result = (fields) => ({ adapter: null, passed: false, survived: [], mutated: [], ...fields })
+  if (src.length === 0) return result({ passed: true, reasons: ['no src change'] })
+
+  // Paths come from -z output and each file is diffed on its own, so no header is ever parsed.
+  const gaps = src.filter((p) => !MUTABLE.test(p)).map((p) => `unmutated ${p}`)
+  const ranges = new Map()
+  for (const p of src.filter((p) => MUTABLE.test(p))) {
+    const list = hunkRanges(git(cwd, ['diff', '-U0', '--no-color', '--no-ext-diff', `${base}...HEAD`, '--', `:(literal)${p}`]))
+    if (list.length) ranges.set(p, list)
+    else gaps.push(`${p} only deletes lines`)
+  }
   const mutated = [...ranges.keys()]
-  if (ranges.size === 0) return { adapter: null, passed: unmutated.length === 0, survived: [], mutated, reasons: unmutated.length ? unmutated : ['no mutable lines'] }
+  if (ranges.size === 0) return result({ mutated, reasons: gaps })
 
   const adapter = pickAdapter(cwd)
-  if (!adapter.id) return { adapter: null, passed: false, survived: [], mutated, reasons: [adapter.reason, ...unmutated] }
+  if (!adapter.id) return result({ mutated, reasons: [adapter.reason, ...gaps] })
+  if (existsSync(join(cwd, REPORT))) return result({ adapter: adapter.id, mutated, reasons: ['an earlier reports/mutation/mutation.json exists; move it away first'] })
 
   const created = ['reports', join('reports', 'mutation'), '.stryker-tmp'].filter((p) => !existsSync(join(cwd, p)))
   try {
     const r = exec(join(cwd, 'node_modules', '.bin', 'stryker'), strykerArgs(ranges, cwd), cwd)
-    if (!existsSync(join(cwd, REPORT))) return { adapter: adapter.id, passed: false, survived: [], mutated, reasons: [`stryker produced no report (exit ${r.status ?? 'signal'})`] }
-    const survived = survivors(JSON.parse(readFileSync(join(cwd, REPORT), 'utf8')), ranges)
-    return { adapter: adapter.id, passed: survived.length === 0 && unmutated.length === 0, survived, mutated, reasons: [...(survived.length ? ['survived'] : []), ...unmutated] }
+    if (r.error || r.status !== 0) return result({ adapter: adapter.id, mutated, reasons: [`stryker exit ${r.status ?? r.signal ?? r.error?.code}`] })
+    if (!existsSync(join(cwd, REPORT))) return result({ adapter: adapter.id, mutated, reasons: ['stryker produced no report'] })
+    const report = JSON.parse(readFileSync(join(cwd, REPORT), 'utf8'))
+    const survived = survivors(report, ranges)
+    const reasons = [...(survived.length ? ['survived'] : []), ...mutated.filter((f) => !report.files?.[f]).map((f) => `not in report ${f}`), ...gaps]
+    return { adapter: adapter.id, passed: reasons.length === 0, survived, mutated, reasons }
   } finally {
     rmSync(join(cwd, REPORT), { force: true })
     for (const p of created.reverse()) rmSync(join(cwd, p), { recursive: true, force: true })

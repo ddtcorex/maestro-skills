@@ -53,4 +53,24 @@ describe('loop stale', () => {
   it('a missing runbook fails closed', () => {
     expect(stale(tmpRepo(), 'docs/verification/none/SKILL.md')).toMatchObject({ verdict: 'gated', reasons: ['error'] })
   })
+
+  it('review 5: quoted paths and files renamed out of a source glob make it stale', () => {
+    const repo = withRunbook((head) => `verified-at: ${head}\nsources:\n  - src/**\n`)
+    mkdirSync(join(repo, 'lib'))
+    git(repo, 'mv', 'src/app.ts', 'lib/app.ts')
+    git(repo, 'commit', '-q', '-m', 'move')
+    expect(stale(repo)).toEqual({ stale: true, changed: ['src/app.ts'], reasons: ['sources changed'] })
+    const other = withRunbook((head) => `verified-at: ${head}\nsources:\n  - src/**\n`)
+    writeFileSync(join(other, 'src/é.ts'), 'x\n')
+    expect(stale(other).changed).toEqual(['src/é.ts'])
+  })
+
+  it('review 6: verified-at must be a full commit sha, never a ref', () => {
+    expect(stale(withRunbook(() => 'verified-at: HEAD\nsources: [src/**]\n'))).toEqual({ stale: true, changed: [], reasons: ['verified-at is not a full commit sha'] })
+  })
+
+  it('review 7: a source glob that matches no file is stale; a trailing comment is not part of the glob', () => {
+    expect(stale(withRunbook((head) => `verified-at: ${head}\nsources:\n  - src/**\n  - srcc/**\n`))).toEqual({ stale: true, changed: [], reasons: ['source srcc/** matches no file'] })
+    expect(stale(withRunbook((head) => `verified-at: ${head}\nsources:\n  - "src/**"  # app code\n`))).toEqual({ stale: false, changed: [], reasons: [] })
+  })
 })

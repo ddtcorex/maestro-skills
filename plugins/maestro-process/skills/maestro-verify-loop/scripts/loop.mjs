@@ -114,7 +114,7 @@ function decideCommand({ cwd, flags }) {
   const out = decide({
     effective: eff, remote: repo.remote, cwd, classified: cls, text,
     ci: ciState(cwd, repo.remote, { head: repo.head }), lastGate: readState(dir, `gate-head-${repo.key}.json`), head: repo.head,
-    mutation: readState(dir, `mutate-${repo.head}.json`),
+    mutation: readState(dir, `mutate-${repo.head}.json`), mergeBase: repo.mergeBase,
     promises,
   })
   const at = new Date().toISOString()
@@ -131,7 +131,7 @@ function mutateCommand({ cwd, flags }) {
   const out = eff.mutation === 'off'
     ? { adapter: null, passed: false, survived: [], mutated: [], reasons: ['mutation off'] }
     : runMutation({ cwd, base: flags.base, protectedPaths: eff.protectedPaths })
-  writeState(stateDir(), `mutate-${repo.head}.json`, { head: repo.head, passed: out.passed })
+  writeState(stateDir(), `mutate-${repo.head}.json`, { head: repo.head, mergeBase: repo.mergeBase, passed: out.passed })
   return { head: repo.head, ...out }
 }
 

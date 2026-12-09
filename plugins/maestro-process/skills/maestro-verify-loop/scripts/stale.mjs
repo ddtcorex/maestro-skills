@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { git, matchGlob } from './classify.mjs'
 
-const unquote = (s) => s.trim().replace(/^(['"])(.*)\1$/, '$2')
+const unquote = (s) => s.replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2')
 
 /** `verified-at` and `sources` from YAML frontmatter; only the two shapes runbooks use. */
 export function parseRunbook(text) {
@@ -26,14 +26,17 @@ export function parseRunbook(text) {
 
 export function staleness(cwd, runbook) {
   const { verifiedAt, sources } = parseRunbook(readFileSync(join(cwd, runbook), 'utf8'))
-  const reasons = [...(verifiedAt ? [] : ['no verified-at']), ...(sources.length ? [] : ['no sources'])]
-  if (reasons.length) return { stale: true, changed: [], reasons }
+  const missingKeys = [...(verifiedAt ? [] : ['no verified-at']), ...(sources.length ? [] : ['no sources'])]
+  if (missingKeys.length) return { stale: true, changed: [], reasons: missingKeys }
+  // A ref such as HEAD would always be fresh, so only a full sha counts.
+  if (!/^[0-9a-f]{40}$/.test(verifiedAt)) return { stale: true, changed: [], reasons: ['verified-at is not a full commit sha'] }
   try { git(cwd, ['cat-file', '-e', `${verifiedAt}^{commit}`]) } catch { return { stale: true, changed: [], reasons: ['unknown verified-at'] } }
-  // Committed and uncommitted edits to tracked files, plus new untracked files.
-  const paths = [
-    ...git(cwd, ['diff', '--name-only', verifiedAt]).split('\n'),
-    ...git(cwd, ['ls-files', '--others', '--exclude-standard']).split('\n'),
-  ].filter(Boolean)
-  const changed = [...new Set(paths)].filter((p) => sources.some((g) => matchGlob(g, p))).sort()
-  return { stale: changed.length > 0, changed, reasons: changed.length ? ['sources changed'] : [] }
+  const list = (args) => git(cwd, args).split('\0').filter(Boolean)
+  // Committed and uncommitted edits, both sides of a rename, plus new untracked files.
+  const paths = [...new Set([...list(['diff', '--name-only', '-z', '--no-renames', verifiedAt]), ...list(['ls-files', '-z', '--others', '--exclude-standard'])])]
+  const changed = paths.filter((p) => sources.some((g) => matchGlob(g, p))).sort()
+  const known = [...list(['ls-files', '-z']), ...paths]
+  const misses = sources.filter((g) => !known.some((p) => matchGlob(g, p))).map((g) => `source ${g} matches no file`)
+  const reasons = [...misses, ...(changed.length ? ['sources changed'] : [])]
+  return { stale: reasons.length > 0, changed, reasons }
 }
