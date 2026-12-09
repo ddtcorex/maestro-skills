@@ -56,7 +56,13 @@ function gate({ cwd, flags }) {
   const failing = results.filter((r) => !r.ok).length
 
   if (flags.baseline) {
-    if (typeof flags.promises === 'string') writeState(dir, `promises-${repo.key}.json`, { hash: checkId(readFileSync(promisesPath(cwd, flags.promises), 'utf8')) })
+    if (typeof flags.promises === 'string') {
+      const hash = checkId(readFileSync(promisesPath(cwd, flags.promises), 'utf8'))
+      const earlier = readState(dir, `promises-${repo.key}.json`)
+      if (repo.head !== repo.mergeBase) throw new Error('promises register only before the work: HEAD must be the merge base')
+      if (earlier && earlier.hash !== hash) throw new Error('promises already registered for this branch with different content')
+      writeState(dir, `promises-${repo.key}.json`, { hash })
+    }
     writeState(dir, `gate-${repo.head}.json`, { head: repo.head, results: results.map((r) => ({ id: checkId(r.command), ok: r.ok })) })
     return { head: repo.head, results, notDerivable, newRed: [], preexistingRed: results.filter((r) => !r.ok).map((r) => r.command), green: failing === 0 && results.length > 0 && notDerivable.length === 0 }
   }

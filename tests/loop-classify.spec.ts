@@ -119,4 +119,8 @@ describe('loop classify', () => {
     expect(c([f('lib/.loader.php', 'M')]).class).toBe('src')
     expect(c([f('.editorconfig', 'M')]).class).toBe('config')
   })
+
+  it('review M1: hidden code is src for any common code extension, in any case', () => {
+    for (const p of ['.run.sh', 'app/.x.java', 'app/.hook.phtml', '.Foo.JS', 'src/.k.kt']) expect(c([f(p, 'M')]).class, p).toBe('src')
+  })
 })

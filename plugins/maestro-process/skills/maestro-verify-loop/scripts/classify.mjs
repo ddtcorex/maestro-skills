@@ -22,7 +22,7 @@ const DEPS = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|composer\.loc
 const DOCS = /\.(md|mdx|rst|adoc)$/i
 const CONFIG = /(^|\/)\.[^/]+$|\.(json|ya?ml|toml|ini|cfg)$|\.config\.[cm]?[jt]s$/
 // A hidden file is still code when it has a code extension; config would exempt it from mutation.
-const HIDDEN_CODE = /(^|\/)\.[^/]+\.([cm]?[jt]sx?|php|py|rb|go|rs)$/
+const HIDDEN_CODE = /(^|\/)\.[^/]+\.([cm]?[jt]sx?|php|phtml|py|rb|go|rs|sh|bash|java|kt|kts|scala|cs|swift|c|cc|cpp|h|hpp|pl|lua|ex|exs|vue|svelte)$/i
 
 const isTest = (p) => TEST.some((re) => re.test(p))
 

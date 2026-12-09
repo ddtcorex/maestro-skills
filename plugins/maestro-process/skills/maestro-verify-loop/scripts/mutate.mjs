@@ -90,7 +90,7 @@ export function runMutation({ cwd, base, protectedPaths = [], exec = defaultExec
   if (ranges.size === 0) return result({ mutated, reasons: gaps })
 
   // --mutate splits on commas and reads glob characters, so such a path would not be scoped.
-  const unscopable = mutated.filter((p) => /[,{}[\]!*?()]/.test(p))
+  const unscopable = mutated.filter((p) => /[,{}[\]!*?():\\]|(^|\/)#/.test(p))
   if (unscopable.length) return result({ mutated, reasons: unscopable.map((p) => `path the mutation tool cannot scope: ${p}`) })
   const adapter = pickAdapter(cwd)
   if (!adapter.id) return result({ mutated, reasons: [adapter.reason, ...gaps] })
@@ -103,11 +103,15 @@ export function runMutation({ cwd, base, protectedPaths = [], exec = defaultExec
     if (r.error || r.status !== 0) outcome = result({ adapter: adapter.id, mutated, reasons: [`stryker exit ${r.status ?? r.signal ?? r.error?.code}`] })
     else if (!existsSync(join(cwd, REPORT))) outcome = result({ adapter: adapter.id, mutated, reasons: ['stryker produced no report'] })
     else {
-      const report = JSON.parse(readFileSync(join(cwd, REPORT), 'utf8'))
+      let report
+      try { report = JSON.parse(readFileSync(join(cwd, REPORT), 'utf8')) } catch { report = null }
+      if (!report) outcome = result({ adapter: adapter.id, mutated, reasons: ['unreadable stryker report'] })
+      else {
       const survived = survivors(report, ranges)
       const ignored = ignoredMutants(report, ranges)
       const reasons = [...(survived.length ? ['survived'] : []), ...(ignored.length ? ['ignored'] : []), ...mutated.filter((f) => !report.files?.[f]).map((f) => `not in report ${f}`), ...gaps]
       outcome = { adapter: adapter.id, passed: reasons.length === 0, survived, ignored, mutated, reasons }
+      }
     }
   } finally {
     rmSync(join(cwd, REPORT), { force: true })
@@ -115,7 +119,7 @@ export function runMutation({ cwd, base, protectedPaths = [], exec = defaultExec
   }
   // The tree was clean before the run. Anything left now (an in place run, a custom temp dir) is the tool's,
   // and possibly mutated source: report it and touch nothing.
-  const left = git(cwd, ['status', '--porcelain', '-z']).split('\0').filter(Boolean).map((e) => e.slice(3))
+  const left = git(cwd, ['status', '--porcelain', '-z', '--no-renames']).split('\0').filter(Boolean).map((e) => e.slice(3))
   if (left.length) return { ...outcome, passed: false, reasons: [...outcome.reasons, `the mutation tool left changes in the tree: ${left.join(', ')}`] }
   return outcome
 }

@@ -14,9 +14,9 @@
 
 - A mutant switched off by a disable comment on a changed line no longer passes the proof: every ignored mutant is listed with its reason and keeps the change gated. This is also how an equivalent mutant reaches a human.
 - `mutate` refuses a changed path the mutation tool would read as a pattern (a comma or glob character), and fails the proof naming any file the tool left in the tree, touching none of them.
-- Promises are registered at `gate --baseline --promises <file>`; `decide` reports promises that were not registered or changed since. A runbook promise cannot point outside the repository.
-- Only labels typed in a terminal count in `report` and `queue`, so the agent the queue judges cannot label its own merges.
-- A hidden file with a code extension (`src/.helper.js`) is the `src` class, not `config`, so it needs a mutation proof.
+- Promises are registered at `gate --baseline --promises <file>`, only while HEAD is still the merge base and never with different content; `decide` reports promises that were not registered or changed since. A runbook promise cannot point outside the repository.
+- Only labels typed in a terminal count in `report` and `queue`, so the agent the queue judges cannot label its own merges. Labels written before this change carry no terminal mark and no longer count; label those items again from a terminal.
+- A hidden file with a code extension (`src/.helper.js`, `.run.sh`, any letter case) is the `src` class, not `config`, so it needs a mutation proof.
 
 ## [5.5.0] - 2026-12-09
 
