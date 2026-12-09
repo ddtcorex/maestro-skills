@@ -56,6 +56,7 @@ function gate({ cwd, flags }) {
   const failing = results.filter((r) => !r.ok).length
 
   if (flags.baseline) {
+    if (typeof flags.promises === 'string') writeState(dir, `promises-${repo.key}.json`, { hash: checkId(readFileSync(promisesPath(cwd, flags.promises), 'utf8')) })
     writeState(dir, `gate-${repo.head}.json`, { head: repo.head, results: results.map((r) => ({ id: checkId(r.command), ok: r.ok })) })
     return { head: repo.head, results, notDerivable, newRed: [], preexistingRed: results.filter((r) => !r.ok).map((r) => r.command), green: failing === 0 && results.length > 0 && notDerivable.length === 0 }
   }
@@ -95,12 +96,18 @@ function gate({ cwd, flags }) {
   return out
 }
 
-function readPromises(cwd, path, eff) {
+const promisesPath = (cwd, path) => (isAbsolute(path) ? path : join(cwd, path))
+
+/** Promises must be the ones registered at the baseline: written before the work, not after the results. */
+function readPromises(cwd, path, eff, registered) {
   if (typeof path !== 'string') return { ok: false, missing: ['no --promises file'] }
-  let doc
-  try { doc = JSON.parse(readFileSync(isAbsolute(path) ? path : join(cwd, path), 'utf8')) } catch { return { ok: false, missing: ['unreadable promises file'] } }
+  let raw, doc
+  try { raw = readFileSync(promisesPath(cwd, path), 'utf8'); doc = JSON.parse(raw) } catch { return { ok: false, missing: ['unreadable promises file'] } }
   const commands = eff.checks === 'ci' ? deriveChecks(cwd).commands : eff.checks
-  return checkPromises(doc, { commands, exists: (p) => existsSync(join(cwd, p)) })
+  const { missing } = checkPromises(doc, { commands, exists: (p) => existsSync(join(cwd, p)) })
+  if (!registered) missing.push('promises not registered at gate --baseline')
+  else if (registered.hash !== checkId(raw)) missing.push('promises changed since gate --baseline')
+  return { ok: missing.length === 0, missing }
 }
 
 function decideCommand({ cwd, flags }) {
@@ -108,7 +115,7 @@ function decideCommand({ cwd, flags }) {
   const repo = repoFacts(cwd, flags.base)
   const dir = stateDir()
   const cls = classified(cwd, flags.base, eff)
-  const promises = readPromises(cwd, flags.promises, eff)
+  const promises = readPromises(cwd, flags.promises, eff, readState(dir, `promises-${repo.key}.json`))
   const range = `${repo.mergeBase}..HEAD`
   const text = git(cwd, ['log', '--format=%B', range]) + git(cwd, ['diff', `${repo.mergeBase}...HEAD`])
   const out = decide({

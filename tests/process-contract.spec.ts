@@ -26,7 +26,7 @@ describe('maestro-process contract', () => {
 
   it('maestro-verify-loop delegates mechanics to the CLI', () => {
     const raw = readFileSync(skillPath('maestro-verify-loop', 'SKILL.md'), 'utf8')
-    for (const token of ['scripts/loop.mjs', 'resolve', 'gate --baseline', 'gate --round', 'decide', 'label', 'stays gated', 'one way door', 'mutate --base', '--promises', 'stale <runbook>', 'queue'])
+    for (const token of ['scripts/loop.mjs', 'resolve', 'gate --baseline', 'gate --round', 'decide', 'label', 'stays gated', 'one way door', 'mutate --base', '--promises', 'stale <runbook>', 'queue', 'registers the promises', 'disable comment'])
       expect(raw, token).toContain(token)
     for (const gone of ['autoMergeRepos', 'samplingReview', 'clientPathPatterns', 'oneWayDoor']) expect(raw, gone).not.toContain(gone)
     expect(raw).not.toMatch(/F\d+-/)
