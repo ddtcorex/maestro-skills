@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { changedRanges, pickAdapter, strykerArgs, survivors } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/mutate.mjs'
+import { git, loopScript, tmpRepo } from './helpers/loop'
 
 const dirWith = (files: Record<string, string>) => {
   const dir = mkdtempSync(join(tmpdir(), 'loop-mutate-'))
@@ -53,5 +55,47 @@ describe('loop mutate', () => {
       { file: 'src/a.ts', line: 3, mutator: 'EqualityOperator', status: 'Survived' },
       { file: 'src/a.ts', line: 12, mutator: 'BlockStatement', status: 'NoCoverage' },
     ])
+  })
+
+  it('loop.mjs mutate runs the adapter on changed lines, records the proof and leaves the tree clean', () => {
+    const repo = tmpRepo()
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    const fake = [
+      '#!/usr/bin/env node',
+      "const fs = require('node:fs')",
+      "const at = process.argv.indexOf('--mutate')",
+      "fs.writeFileSync('args.txt', process.argv[at + 1])",
+      "fs.mkdirSync('reports/mutation', { recursive: true })",
+      "fs.writeFileSync('reports/mutation/mutation.json', JSON.stringify({ files: { 'src/a.js': { mutants: [{ status: 'Survived', mutatorName: 'EqualityOperator', location: { start: { line: 2 } } }] } } }))",
+    ].join('\n')
+    writeFileSync(join(repo, 'package.json'), '{}')
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\nargs.txt\n')
+    mkdirSync(join(repo, 'src'))
+    writeFileSync(join(repo, 'src/a.js'), 'export const a = (x) =>\n  x > 1\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'base')
+    mkdirSync(join(repo, 'node_modules/.bin'), { recursive: true })
+    writeFileSync(join(repo, 'node_modules/.bin/stryker'), fake, { mode: 0o755 })
+    git(repo, 'checkout', '-q', '-b', 'work')
+    writeFileSync(join(repo, 'src/a.js'), 'export const a = (x) =>\n  x >= 1\n')
+    git(repo, 'commit', '-qam', 'change')
+    const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') }
+    const out = JSON.parse(execFileSync('node', [loopScript, 'mutate', '--base', 'master'], { cwd: repo, encoding: 'utf8', env }))
+    expect(out).toMatchObject({ adapter: 'stryker', passed: false, mutated: ['src/a.js'], survived: [{ file: 'src/a.js', line: 2, status: 'Survived' }] })
+    expect(readFileSync(join(repo, 'args.txt'), 'utf8')).toBe('src/a.js:2-2')
+    expect(git(repo, 'status', '--porcelain')).toBe('')
+    const head = git(repo, 'rev-parse', 'HEAD')
+    expect(JSON.parse(readFileSync(join(state, `mutate-${head}.json`), 'utf8'))).toEqual({ head, passed: false })
+  })
+
+  it('loop.mjs mutate with mutation off records a failed proof without running', () => {
+    const repo = tmpRepo()
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ mutation: 'off' }))
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'off')
+    const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') }
+    expect(JSON.parse(execFileSync('node', [loopScript, 'mutate', '--base', 'master'], { cwd: repo, encoding: 'utf8', env })))
+      .toMatchObject({ passed: false, reasons: ['mutation off'] })
   })
 })

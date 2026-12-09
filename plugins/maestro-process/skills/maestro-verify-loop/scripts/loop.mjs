@@ -6,6 +6,7 @@ import { baseHasFor, classify, diffFiles, git } from './classify.mjs'
 import { ciState, decide } from './decide.mjs'
 import { checkId, compare, deriveChecks, roundVerdict, runChecks } from './gate.mjs'
 import { appendRun, enqueue, label, readLines, readState, removeState, report, shouldSample, stateDir, writeState } from './record.mjs'
+import { runMutation } from './mutate.mjs'
 import { normalizeRemote, readConfigs, resolve } from './resolve.mjs'
 
 function parseArgs(argv) {
@@ -101,6 +102,7 @@ function decideCommand({ cwd, flags }) {
   const out = decide({
     effective: eff, remote: repo.remote, cwd, classified: cls, text,
     ci: ciState(cwd, repo.remote, { head: repo.head }), lastGate: readState(dir, `gate-head-${repo.key}.json`), head: repo.head,
+    mutation: readState(dir, `mutate-${repo.head}.json`),
   })
   const at = new Date().toISOString()
   appendRun(dir, { kind: 'decide', at, remote: repo.remote, branch: repo.branch, head: repo.head, mode: eff.mode, class: cls.class, ...out })
@@ -110,10 +112,21 @@ function decideCommand({ cwd, flags }) {
   return { ...out, class: cls.class, protectedHits: cls.protectedHits, lines: cls.lines, mode: eff.mode, rejected: eff.rejected, queued }
 }
 
+function mutateCommand({ cwd, flags }) {
+  const eff = resolve(readConfigs(cwd))
+  const repo = repoFacts(cwd, flags.base)
+  const out = eff.mutation === 'off'
+    ? { adapter: null, passed: false, survived: [], mutated: [], reasons: ['mutation off'] }
+    : runMutation({ cwd, base: flags.base, protectedPaths: eff.protectedPaths })
+  writeState(stateDir(), `mutate-${repo.head}.json`, { head: repo.head, passed: out.passed })
+  return { head: repo.head, ...out }
+}
+
 const commands = {
   resolve: ({ cwd }) => resolve(readConfigs(cwd)),
   gate,
   decide: decideCommand,
+  mutate: mutateCommand,
   report: () => ({ rows: report(stateDir()) }),
   label: ({ args: [id, value] }) => {
     if (!id || !value) throw new Error('usage: label <queue id> ok|defect:<slug>')

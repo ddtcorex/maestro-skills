@@ -5,7 +5,7 @@ import { matchGlob } from './classify.mjs'
 
 const STOP = new Set(['F5-client', 'F6-prodhost'])
 
-export function decide({ effective, remote, cwd, classified, text, ci, lastGate, head }) {
+export function decide({ effective, remote, cwd, classified, text, ci, lastGate, head, mutation }) {
   const floors = [
     ['F1-mode', effective.mode !== 'full'],
     ['F2-grant', !(effective.autoMerge[remote] ?? []).includes(classified.class)],
@@ -16,6 +16,7 @@ export function decide({ effective, remote, cwd, classified, text, ci, lastGate,
     ['F7-deploy', effective.deploysOnMerge === true],
     ['F8-ci', ci !== 'green'],
     ['F9-gate', !lastGate || lastGate.head !== head || lastGate.green !== true],
+    ['F10-proof', classified.class === 'src' && (effective.mutation === 'off' || mutation?.head !== head || mutation?.passed !== true)],
   ]
   const reasons = floors.filter(([, hit]) => hit).map(([id]) => id)
   const verdict = reasons.some((r) => STOP.has(r)) ? 'stop' : reasons.length ? 'gated' : 'merge'

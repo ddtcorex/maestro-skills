@@ -19,6 +19,7 @@ const good = () => ({
   ci: 'green',
   lastGate: { head: 'h1', green: true },
   head: 'h1',
+  mutation: undefined as undefined | { head: string, passed: boolean },
 })
 type Input = ReturnType<typeof good>
 const only = (change: (i: Input) => void) => { const i = good(); change(i); return decide(i) }
@@ -33,7 +34,7 @@ describe('loop decide', () => {
   })
 
   it('F2-grant: no grant for the class', () => {
-    expect(only((i) => { i.classified.class = 'src' })).toEqual({ verdict: 'gated', reasons: ['F2-grant'] })
+    expect(only((i) => { i.classified.class = 'src'; i.mutation = { head: 'h1', passed: true } })).toEqual({ verdict: 'gated', reasons: ['F2-grant'] })
   })
 
   it('F2-grant: no grant for the remote', () => {
@@ -154,5 +155,19 @@ describe('loop decide', () => {
 
   it('minor: F6 matches a production host in any letter case', () => {
     expect(only((i) => { i.text = 'point the cache at SHOP.Example.COM' })).toEqual({ verdict: 'stop', reasons: ['F6-prodhost'] })
+  })
+
+  const src = (i: Input) => { i.classified = { class: 'src', protectedHits: [], lines: 3 }; i.effective.autoMerge[REMOTE] = ['src'] }
+
+  it('F10-proof: a src change needs a passed mutation proof for this HEAD', () => {
+    expect(only((i) => { src(i) })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h0', passed: true } })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h1', passed: false } })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(only((i) => { src(i); i.mutation = { head: 'h1', passed: true } })).toEqual({ verdict: 'merge', reasons: [] })
+  })
+
+  it('F10-proof: mutation off keeps the floor hit, and non src classes need no proof', () => {
+    expect(only((i) => { src(i); i.mutation = { head: 'h1', passed: true }; i.effective.mutation = 'off' })).toEqual({ verdict: 'gated', reasons: ['F10-proof'] })
+    expect(decide(good())).toEqual({ verdict: 'merge', reasons: [] })
   })
 })
