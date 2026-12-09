@@ -21,7 +21,7 @@ Do not skip ahead to implementation or commit while a task's tests are red.
 
 The `maestro-process` plugin ships trimmed skills for these phases
 (`maestro-brainstorming`, `maestro-plan`, `maestro-execute`, `maestro-tdd`) plus
-two verification skills (`maestro-verify-loop`, `maestro-project-verifier`). Using them is
+three loop skills (`maestro-verify-loop`, `maestro-project-verifier`, `maestro-skill-improve`). Using them is
 optional: follow the phases by hand or with any process-skill library, because
 the phases, not the tooling, are what this repository requires.
 
