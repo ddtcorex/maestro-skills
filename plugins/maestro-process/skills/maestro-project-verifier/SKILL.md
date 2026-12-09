@@ -32,9 +32,11 @@ Interview the repo, not the user. Ask the user only what you cannot observe.
 Write `<project>/docs/verification/<app>/SKILL.md` with frontmatter and these sections in order. The frontmatter carries `verified-at: <commit sha>` of the last proven run and `sources:`, a list of globs for the code the runbook drives; the loop's `stale` check reads both, and a runbook without them is always stale.
 
 - **Launch**: exact command, how to tell it is ready, and teardown.
+Ready means the instance is usable from an empty data dir, including migrations and seed data. A process or health check answering is not ready while init work is still running.
 - **Doctor**: one read only check that answers whether this instance is worth driving.
 - **Drive**: the recipe with real selectors and commands from this repo, not examples.
 - **Evidence**: what to capture and where. Exercise the real user path, capture the action and the resulting state, verify side effects, and use mocks only where a production boundary already isolates the system.
+Never weaken a journey to make it pass.
 - **Cleanup**: tear down only what you started, never by process name, and never remove the evidence.
 - **Helpers**: each script executable, its invocation shown in the body.
 
@@ -51,3 +53,4 @@ Read each mapped feature from source and drive it live. Separate model drift fro
 ## Output
 
 Report the runbook path, the feature count, the proof of the one driven feature, and any drift found. No message text and no config contents.
+When the real target was replaced by a stand-in, list every setup step the stand-in performed that the target will not, and mark those steps unverified.

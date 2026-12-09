@@ -51,6 +51,7 @@ describe('maestro-process contract', () => {
     for (const section of ['Launch', 'Doctor', 'Drive', 'Evidence', 'Cleanup', 'Helpers']) expect(raw, section).toContain(section)
     expect(raw).toMatch(/read on demand/i)
     for (const token of ['verified-at', 'sources']) expect(raw, token).toContain(token)
+    for (const token of ['empty data dir', 'not ready', 'Never weaken a journey', 'stand-in']) expect(raw, token).toContain(token)
     expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
   })
 
@@ -145,6 +146,7 @@ describe('maestro-process contract', () => {
     for (const stop of [/merge/i, /tag/i, /publish/i, /protected branch/i]) expect(raw).toMatch(stop)
     expect(raw).toMatch(/five rounds/i)
     expect(raw).toMatch(/one (fresh[- ]context )?review/i)
+    for (const token of ['command and its output', 'rerun before it is kept', 'intent the finding breaks', 'two fixes that share one premise']) expect(raw, token).toContain(token)
   })
 
   it('maestro-tdd keeps the rebuttals that stop test-first from eroding', () => {

@@ -26,6 +26,7 @@ Execute the plan yourself, in this session: no implementer agent per task, no re
 1. Read the task's text again, even if you remember it: it holds the exact values, signatures and test cases.
 2. Work the steps in order under the test-first rules (`maestro-tdd`). Run every command and compare its output with the `Expected:` line.
 3. The code is wrong: find the cause before changing anything (reproduce, read the evidence, one hypothesis at a time), never patch the symptom until the output matches.
+After two fixes that share one premise fail the same gate, write the premise in one sentence and make one observation that would differ if it were false before writing another fix.
 4. The plan is wrong (a step contradicts the design, an interface does not match): make the smallest change the design allows, put `Ruling: <what> / <why> / <cost if wrong>` in the commit body, and go on.
 5. Done means, with evidence from this session: the tests the task names ran and you read the output, the whole suite for the task passed, every `Expected:` was compared, every deviation has a ruling. Then commit, tick the box, take the next task.
 
@@ -40,6 +41,7 @@ Do not pause to ask "should I continue" between tasks. Stop and ask only for: an
 ## Final review
 
 Once, after the last task: one fresh-context review of the whole branch against the design and the plan, from a subagent on the most capable model when a subagent tool exists, otherwise a separate self-review that you say is weaker.
+Every finding must carry the command and its output, and must be rerun before it is kept. State the user visible intent the finding breaks. Leave out anything you did not run.
 
 Grade each finding by what a person using the software gets if it ships, not by whether the design mentions the input. Critical and Important findings get one fix pass: a test that reproduces the finding, seen failing, then the fix, then the whole suite green. Minor findings go to the final message and nowhere else. There is no second review.
 
