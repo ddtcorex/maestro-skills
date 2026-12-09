@@ -7,7 +7,7 @@ import { CLASSES } from './classify.mjs'
 
 const MODES = ['gated', 'full']
 export const USER_KEYS = ['mode', 'maxMode', 'autoMerge', 'floors', 'maxFixRounds', 'maxAutoMergeLines']
-export const PROJECT_KEYS = ['mode', 'checks', 'protectedPaths', 'deploysOnMerge']
+export const PROJECT_KEYS = ['mode', 'checks', 'protectedPaths', 'deploysOnMerge', 'mutation']
 const FLOOR_KEYS = ['clientPathPatterns', 'productionHosts']
 
 function checkKeys(obj, allowed, scope) {
@@ -40,7 +40,7 @@ export function resolve({ user, project, userPath, projectPath } = {}) {
   checkKeys(user?.floors, FLOOR_KEYS, 'user.floors')
   checkTypes(user, [['autoMerge', isGrants], ['maxFixRounds', (v) => isCount(v, 1)], ['maxAutoMergeLines', (v) => isCount(v, 0)]], 'user')
   checkTypes(user?.floors, [['clientPathPatterns', isStrings], ['productionHosts', isStrings]], 'user.floors')
-  checkTypes(project, [['protectedPaths', isStrings], ['deploysOnMerge', (v) => typeof v === 'boolean']], 'project')
+  checkTypes(project, [['protectedPaths', isStrings], ['deploysOnMerge', (v) => typeof v === 'boolean'], ['mutation', (v) => v === 'auto' || v === 'off']], 'project')
 
   const maxMode = mode(user?.maxMode, 'user.maxMode') ?? 'gated'
   const rejected = []
@@ -68,6 +68,7 @@ export function resolve({ user, project, userPath, projectPath } = {}) {
     checks,
     protectedPaths: project?.protectedPaths ?? [],
     deploysOnMerge: project?.deploysOnMerge ?? false,
+    mutation: project?.mutation ?? 'auto',
     rejected,
     read: [userPath, projectPath].filter((p, i) => p && [user, project][i] !== undefined),
   }

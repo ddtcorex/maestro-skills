@@ -18,7 +18,7 @@ describe('maestro-process contract', () => {
 
   it('maestro-skill-improve pins both modes, fix order and always gated', () => {
     const raw = readFileSync(skillPath('maestro-skill-improve', 'SKILL.md'), 'utf8')
-    for (const token of ['mine', 'blade', 'architecture', 'types', 'lint', 'test', 'docs', 'evidence count two or more', 'at most one pull request', 'never merges', 'passes immediately is vacuous', 'stops at the pull request and waits for a human', 'invoked on demand'])
+    for (const token of ['mine', 'blade', 'architecture', 'types', 'lint', 'test', 'docs', 'evidence count two or more', 'at most one pull request', 'never merges', 'passes immediately is vacuous', 'stops at the pull request and waits for a human', 'invoked on demand', 'an enforcer now covers', 'A/B run', 'the human selects'])
       expect(raw, token).toContain(token)
     expect(raw).not.toContain('fifth step')
     expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
@@ -26,7 +26,7 @@ describe('maestro-process contract', () => {
 
   it('maestro-verify-loop delegates mechanics to the CLI', () => {
     const raw = readFileSync(skillPath('maestro-verify-loop', 'SKILL.md'), 'utf8')
-    for (const token of ['scripts/loop.mjs', 'resolve', 'gate --baseline', 'gate --round', 'decide', 'label', 'stays gated', 'one way door'])
+    for (const token of ['scripts/loop.mjs', 'resolve', 'gate --baseline', 'gate --round', 'decide', 'label', 'stays gated', 'one way door', 'mutate --base', '--promises', 'stale <runbook>', 'queue'])
       expect(raw, token).toContain(token)
     for (const gone of ['autoMergeRepos', 'samplingReview', 'clientPathPatterns', 'oneWayDoor']) expect(raw, gone).not.toContain(gone)
     expect(raw).not.toMatch(/F\d+-/)
@@ -50,6 +50,7 @@ describe('maestro-process contract', () => {
     const raw = readFileSync(skillPath('maestro-project-verifier', 'SKILL.md'), 'utf8')
     for (const section of ['Launch', 'Doctor', 'Drive', 'Evidence', 'Cleanup', 'Helpers']) expect(raw, section).toContain(section)
     expect(raw).toMatch(/read on demand/i)
+    for (const token of ['verified-at', 'sources']) expect(raw, token).toContain(token)
     expect(raw).not.toMatch(/agent\.inject|read_image|agent\.model\.select|dsh plugin|cordis/)
   })
 

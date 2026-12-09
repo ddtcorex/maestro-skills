@@ -20,6 +20,8 @@ The mode is `mine` or `blade`. Say which one is active in one line before starti
 
 ### Mine
 
+The class table is a proposal: the human selects which classes enter blade.
+
 Read correction evidence with the capabilities the active surface provides. Use a memory search tool where one exists, then a file read tool on session logs, review comments, reverts and commit messages. A class qualifies at evidence count two or more. One occurrence stays an incident.
 
 Read the existing rule table if present. Mark each class as already covered or uncovered, and whether its enforcer actually fires.
@@ -36,7 +38,7 @@ Write a check that reproduces the real past mistake. Run it and read the failure
 
 Implement the smallest fix. Run the check again and confirm it passes. Update the rule table row with the enforcer, the verified-on date, the source of the past mistake and the condition that would allow the rule to be dropped.
 
-List rules whose mistake no longer occurs as proposed deletions with evidence. Never delete a rule automatically.
+List rules whose mistake no longer occurs as proposed deletions with evidence. Also propose deleting a prose rule once an enforcer now covers it, citing the check that fails on the mistake. A business rule that no code encodes needs an A/B run first: the same tasks with and without the rule, deletion only when the results match. Never delete a rule automatically.
 
 Open at most one pull request containing all proven changes and no unproven ones. Never merges. Report the branch, the pull request address and the proof lines. If nothing is proven, open nothing.
 

@@ -37,7 +37,7 @@ export function matchGlob(pattern, path) {
   return new RegExp(`^${re}$`).test(path)
 }
 
-function fileClass(file, baseHas, globs) {
+export function fileClass(file, baseHas, globs) {
   const touched = [file.path, file.oldPath].filter(Boolean)
   const hit = touched.find((p) => globs.some((g) => matchGlob(g, p)))
   if (hit) return { cls: 'protected', hit }

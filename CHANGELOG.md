@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Diff scoped mutation (`mutate`) and floor F10.** Mutation runs only on the lines a change added, through a Stryker adapter for JS and TS (PHP, Rust and Go have named slots that fail the proof). A production code change needs a passed proof for the current HEAD before `decide` can merge; `mutation: "off"` in the project file keeps it gated. The proof is bound to HEAD and the merge base; a failing Stryker exit, a file missing from the report, a leftover report from an earlier run, or a source change that only deletes lines fails it. Stryker's report is removed after the run so the tree stays clean.
+- **Entry promises and floor F12.** In full mode `decide --promises <file>` needs a JSON list of promises, each naming a check the gate runs or a runbook feature file; `promiseGaps` lists what does not resolve.
+- **`stale <runbook>`.** A runbook's `verified-at` and `sources` frontmatter make it stale when any source changed since that commit, including a file renamed away; `verified-at` must be a full commit sha and every source glob must match a file. `maestro-project-verifier` writes both, and `maestro-verify-loop` checks staleness before driving the app.
+- **`queue` and `eligible`.** `queue` lists merges waiting for the owner's label; `report` rows mark a class `eligible` at 20 labelled items with no defect, a hint for the owner, never a grant.
+- **Delete path in `maestro-skill-improve`.** Blade proposes deleting a prose rule an enforcer now covers; a business rule no code encodes needs an A/B run first. The mine class table is a proposal the human selects from.
+
 ## [5.5.0] - 2026-12-09
 
 ### Changed

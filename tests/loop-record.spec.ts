@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { appendRun, enqueue, label, report, shouldSample, stateDir } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/record.mjs'
+import { appendRun, enqueue, label, queue, report, shouldSample, stateDir } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/record.mjs'
 import { loopScript, tmpRepo } from './helpers/loop'
 
 const dir = () => join(mkdtempSync(join(tmpdir(), 'loop-state-')), 'loop')
@@ -53,8 +53,8 @@ describe('loop record', () => {
     label(d, a, 'ok')
     label(d, b, 'defect:missed-check')
     const rows = report(d)
-    expect(rows).toContainEqual({ remote: 'github.com/acme/w', class: 'docs', runs: 2, merge: 1, gated: 1, stop: 0, kept: 0, discarded: 0, labelled: 2, defects: 1 })
-    expect(rows).toContainEqual({ remote: 'github.com/acme/w', class: 'src', runs: 1, merge: 0, gated: 0, stop: 1, kept: 0, discarded: 0, labelled: 0, defects: 0 })
+    expect(rows).toContainEqual({ remote: 'github.com/acme/w', class: 'docs', runs: 2, merge: 1, gated: 1, stop: 0, kept: 0, discarded: 0, labelled: 2, defects: 1, eligible: false })
+    expect(rows).toContainEqual({ remote: 'github.com/acme/w', class: 'src', runs: 1, merge: 0, gated: 0, stop: 1, kept: 0, discarded: 0, labelled: 0, defects: 0, eligible: false })
   })
 
   it('a later label replaces an earlier one for the same item', () => {
@@ -81,5 +81,30 @@ describe('loop record', () => {
     const cli = (...a: string[]) => JSON.parse(execFileSync('node', [loopScript, 'label', ...a], { cwd: tmpRepo(), encoding: 'utf8', env: { ...process.env, MAESTRO_LOOP_STATE: d } }))
     expect(cli(id, 'ok')).toEqual({ labelled: id, value: 'ok' })
     expect(cli(id)).toMatchObject({ verdict: 'gated', reasons: ['error'] })
+  })
+
+  it('queue lists only unlabelled items, oldest first', () => {
+    const d = dir()
+    const a = enqueue(d, { ...run({ verdict: 'merge' }), by: 'decide' })
+    const b = enqueue(d, { ...run({ head: 'bbbbbbb999' }), by: 'sample' })
+    label(d, a, 'ok')
+    expect(queue(d)).toEqual([{ id: b, at: '2026-12-09T00:00:00Z', remote: 'github.com/acme/w', head: 'bbbbbbb999', class: 'docs', verdict: 'gated', by: 'sample' }])
+  })
+
+  it('report marks a class eligible at 20 labelled items with no defect', () => {
+    const d = dir()
+    const ids = Array.from({ length: 20 }, (_, n) => enqueue(d, { ...run({ head: `h${n}000000` }), by: 'sample' }))
+    ids.slice(0, 19).forEach((id) => label(d, id, 'ok'))
+    expect(report(d)[0]).toMatchObject({ labelled: 19, eligible: false })
+    label(d, ids[19], 'ok')
+    expect(report(d)[0]).toMatchObject({ labelled: 20, defects: 0, eligible: true })
+    label(d, ids[0], 'defect:missed-check')
+    expect(report(d)[0]).toMatchObject({ labelled: 20, defects: 1, eligible: false })
+  })
+
+  it('loop.mjs queue prints the unlabelled items', () => {
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    const out = JSON.parse(execFileSync('node', [loopScript, 'queue'], { cwd: tmpRepo(), encoding: 'utf8', env: { ...process.env, MAESTRO_LOOP_STATE: state } }))
+    expect(out).toEqual({ items: [] })
   })
 })
