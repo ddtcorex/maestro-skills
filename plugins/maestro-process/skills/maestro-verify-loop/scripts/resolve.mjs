@@ -65,7 +65,7 @@ export function resolve({ user, project, userPath, projectPath } = {}) {
     },
     maxFixRounds: user?.maxFixRounds ?? 5,
     maxAutoMergeLines: user?.maxAutoMergeLines ?? 400,
-    deployRemotes: user?.deployRemotes ?? [],
+    deployRemotes: (user?.deployRemotes ?? []).map((remote) => /^[a-z0-9.-]+\/[^\s]+$/i.test(remote) ? remote : normalizeRemote(remote)),
     checks,
     protectedPaths: project?.protectedPaths ?? [],
     deploysOnMerge: project?.deploysOnMerge ?? false,
