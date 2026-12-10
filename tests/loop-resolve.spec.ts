@@ -41,6 +41,12 @@ describe('loop resolve', () => {
     expect(() => resolve({ user: { autoMergeRepos: [] } })).toThrow('unknown key user.autoMergeRepos')
   })
 
+  it('deployRemotes is an owner list of normalized remotes that may auto merge a deploy', () => {
+    expect(resolve({ user: { deployRemotes: ['github.com/acme/w'] } }).deployRemotes).toEqual(['github.com/acme/w'])
+    expect(resolve({}).deployRemotes).toEqual([])
+    expect(() => resolve({ user: { deployRemotes: 'github.com/acme/w' } })).toThrow('invalid user.deployRemotes')
+  })
+
   it('project autoMerge throws', () => {
     expect(() => resolve({ project: { autoMerge: {} } })).toThrow('unknown key project.autoMerge')
   })

@@ -113,7 +113,8 @@ function readPromises(cwd, path, eff, registered) {
   const { missing } = checkPromises(doc, { commands, exists: (p) => existsSync(join(cwd, p)) })
   if (!registered) missing.push('promises not registered at gate --baseline')
   else if (registered.hash !== checkId(raw)) missing.push('promises changed since gate --baseline')
-  return { ok: missing.length === 0, missing }
+  const runbook = Array.isArray(doc?.promises) && doc.promises.some((p) => typeof p?.runbook === 'string' && typeof p?.feature === 'string')
+  return { ok: missing.length === 0, missing, runbook }
 }
 
 function decideCommand({ cwd, flags }) {

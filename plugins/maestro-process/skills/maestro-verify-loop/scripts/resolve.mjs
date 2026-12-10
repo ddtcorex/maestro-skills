@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { CLASSES } from './classify.mjs'
 
 const MODES = ['gated', 'full']
-export const USER_KEYS = ['mode', 'maxMode', 'autoMerge', 'floors', 'maxFixRounds', 'maxAutoMergeLines']
+export const USER_KEYS = ['mode', 'maxMode', 'autoMerge', 'floors', 'maxFixRounds', 'maxAutoMergeLines', 'deployRemotes']
 export const PROJECT_KEYS = ['mode', 'checks', 'protectedPaths', 'deploysOnMerge', 'mutation']
 const FLOOR_KEYS = ['clientPathPatterns', 'productionHosts']
 
@@ -38,7 +38,7 @@ export function resolve({ user, project, userPath, projectPath } = {}) {
   checkKeys(user, USER_KEYS, 'user')
   checkKeys(project, PROJECT_KEYS, 'project')
   checkKeys(user?.floors, FLOOR_KEYS, 'user.floors')
-  checkTypes(user, [['autoMerge', isGrants], ['maxFixRounds', (v) => isCount(v, 1)], ['maxAutoMergeLines', (v) => isCount(v, 0)]], 'user')
+  checkTypes(user, [['autoMerge', isGrants], ['maxFixRounds', (v) => isCount(v, 1)], ['maxAutoMergeLines', (v) => isCount(v, 0)], ['deployRemotes', isStrings]], 'user')
   checkTypes(user?.floors, [['clientPathPatterns', isStrings], ['productionHosts', isStrings]], 'user.floors')
   checkTypes(project, [['protectedPaths', isStrings], ['deploysOnMerge', (v) => typeof v === 'boolean'], ['mutation', (v) => v === 'auto' || v === 'off']], 'project')
 
@@ -65,6 +65,7 @@ export function resolve({ user, project, userPath, projectPath } = {}) {
     },
     maxFixRounds: user?.maxFixRounds ?? 5,
     maxAutoMergeLines: user?.maxAutoMergeLines ?? 400,
+    deployRemotes: user?.deployRemotes ?? [],
     checks,
     protectedPaths: project?.protectedPaths ?? [],
     deploysOnMerge: project?.deploysOnMerge ?? false,

@@ -13,11 +13,12 @@ export function decide({ effective, remote, cwd, classified, text, ci, lastGate,
     ['F4-large', classified.class === 'large'],
     ['F5-client', effective.floors.clientPathPatterns.some((p) => matchGlob(p, cwd))],
     ['F6-prodhost', effective.floors.productionHosts.some((h) => text.toLowerCase().includes(h.toLowerCase()))],
-    ['F7-deploy', effective.deploysOnMerge === true],
+    ['F7-deploy', effective.deploysOnMerge === true && !(effective.deployRemotes ?? []).includes(remote)],
     ['F8-ci', ci !== 'green'],
     ['F9-gate', !lastGate || lastGate.head !== head || lastGate.green !== true],
     ['F10-proof', classified.class === 'src' && (effective.mutation === 'off' || mutation?.head !== head || mutation?.mergeBase !== mergeBase || mutation?.passed !== true)],
     ['F12-entry', effective.mode === 'full' && promises?.ok !== true],
+    ['F13-runbook', effective.mode === 'full' && effective.deploysOnMerge === true && (effective.deployRemotes ?? []).includes(remote) && promises?.runbook !== true],
   ]
   const reasons = floors.filter(([, hit]) => hit).map(([id]) => id)
   const verdict = reasons.some((r) => STOP.has(r)) ? 'stop' : reasons.length ? 'gated' : 'merge'

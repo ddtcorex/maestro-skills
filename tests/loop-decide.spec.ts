@@ -21,7 +21,7 @@ const good = () => ({
   head: 'h1',
   mergeBase: 'm1',
   mutation: undefined as undefined | { head: string, mergeBase: string, passed: boolean },
-  promises: { ok: true, missing: [] as string[] } as undefined | { ok: boolean, missing: string[] },
+  promises: { ok: true, missing: [] as string[] } as undefined | { ok: boolean, missing: string[], runbook?: boolean },
 })
 type Input = ReturnType<typeof good>
 const only = (change: (i: Input) => void) => { const i = good(); change(i); return decide(i) }
@@ -59,8 +59,26 @@ describe('loop decide', () => {
     expect(only((i) => { i.text = 'point the cache at shop.example.com' })).toEqual({ verdict: 'stop', reasons: ['F6-prodhost'] })
   })
 
-  it('F7-deploy: merge deploys', () => {
+  it('F7-deploy: merge deploys only without a deploy grant', () => {
     expect(only((i) => { i.effective.deploysOnMerge = true })).toEqual({ verdict: 'gated', reasons: ['F7-deploy'] })
+    expect(only((i) => {
+      i.effective.deploysOnMerge = true
+      i.effective.deployRemotes = [REMOTE]
+      i.promises = { ok: true, missing: [], runbook: true }
+    })).toEqual({ verdict: 'merge', reasons: [] })
+  })
+
+  it('F13-runbook: a deploying auto merge needs a runbook promise', () => {
+    expect(only((i) => { i.effective.deploysOnMerge = true; i.effective.deployRemotes = [REMOTE] })).toEqual({ verdict: 'gated', reasons: ['F13-runbook'] })
+  })
+
+  it('deploy grant does not open src class or skip mutation proof', () => {
+    expect(only((i) => {
+      i.effective.deploysOnMerge = true
+      i.effective.deployRemotes = [REMOTE]
+      i.promises = { ok: true, missing: [], runbook: true }
+      i.classified.class = 'src'
+    })).toEqual({ verdict: 'gated', reasons: ['F2-grant', 'F10-proof'] })
   })
 
   it('F8-ci: unknown or pending CI', () => {
