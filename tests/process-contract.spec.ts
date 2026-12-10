@@ -16,6 +16,13 @@ describe('maestro-process contract', () => {
     expect([...PROCESS].sort()).toEqual(['maestro-brainstorming', 'maestro-execute', 'maestro-plan', 'maestro-project-verifier', 'maestro-skill-improve', 'maestro-tdd', 'maestro-verify-loop'])
   })
 
+  it('AGENTS.md states the deploy grant and runbook promise required by the loop', () => {
+    const raw = readFileSync(join(repoRoot, 'AGENTS.md'), 'utf8')
+    expect(raw).toContain('deployRemotes')
+    expect(raw).toContain('runbook promise')
+    expect(raw).not.toContain('A merge that deploys to production may proceed only under the same')
+  })
+
   it('maestro-skill-improve pins both modes, fix order and always gated', () => {
     const raw = readFileSync(skillPath('maestro-skill-improve', 'SKILL.md'), 'utf8')
     for (const token of ['mine', 'blade', 'architecture', 'types', 'lint', 'test', 'docs', 'evidence count two or more', 'at most one pull request', 'never merges', 'passes immediately is vacuous', 'stops at the pull request and waits for a human', 'invoked on demand', 'an enforcer now covers', 'A/B run', 'the human selects'])
