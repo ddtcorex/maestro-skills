@@ -1,6 +1,6 @@
 {
   "name": "maestro-dev-standards",
-  "version": "5.6.0",
+  "version": "5.6.1",
   "description": "Language rules every project builds on, before any framework specifics: php-dev-core, ts-dev-core, go-dev-core and rust-dev-core; CSS rules later.",
   "author": {
     "name": "DDTCoreX",
