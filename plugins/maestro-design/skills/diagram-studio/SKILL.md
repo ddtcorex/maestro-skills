@@ -36,7 +36,7 @@ flowchart TB
   class A focal
 ```
 
-## Editorial Discipline (from diagram-design)
+## Editorial Discipline (adapted from diagram-design)
 
 Extracted from `cathrynlavery/diagram-design` — see `references/diagram-design-learnings.md`:
 
