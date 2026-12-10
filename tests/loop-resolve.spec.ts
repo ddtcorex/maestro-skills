@@ -43,8 +43,10 @@ describe('loop resolve', () => {
 
   it('deployRemotes is an owner list of normalized remotes that may auto merge a deploy', () => {
     expect(resolve({ user: { deployRemotes: ['github.com/acme/w'] } }).deployRemotes).toEqual(['github.com/acme/w'])
+    expect(resolve({ user: { deployRemotes: ['git@github.com:ddtcorex/www.ddtcorex.com.git'] } }).deployRemotes).toEqual(['github.com/ddtcorex/www.ddtcorex.com'])
     expect(resolve({}).deployRemotes).toEqual([])
     expect(() => resolve({ user: { deployRemotes: 'github.com/acme/w' } })).toThrow('invalid user.deployRemotes')
+    expect(() => resolve({ user: { deployRemotes: ['not a remote'] } })).toThrow()
   })
 
   it('project autoMerge throws', () => {
