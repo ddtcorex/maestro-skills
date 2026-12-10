@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [5.6.1] - 2026-12-10
+
+### Fixed
+
+- `diagram-studio` now carries the full MIT notice for the adapted `diagram-design` content in `plugins/maestro-design/THIRD-PARTY-NOTICES.md`, and its learnings point at that file before the upstream URL. The editorial rules do not change.
+
 ## [5.6.0] - 2026-12-09
 
 ### Added

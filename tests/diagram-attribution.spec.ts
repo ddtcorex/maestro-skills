@@ -23,5 +23,7 @@ describe('diagram-design attribution retained in maestro-design', () => {
     const licenceLine = learningsText.split('\n').find((line) => line.includes('Cathryn Lavery'))
     expect(licenceLine, 'licence line is missing').toBeDefined()
     expect(licenceLine).not.toMatch(/[\u2013\u2014]/)
+    expect(licenceLine).toContain('THIRD-PARTY-NOTICES.md at this plugin root.')
+    expect(licenceLine!.indexOf('THIRD-PARTY-NOTICES.md')).toBeLessThan(licenceLine!.indexOf('https://'))
   })
 })

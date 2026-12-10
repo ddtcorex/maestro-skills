@@ -2,7 +2,7 @@
 
 6 editorial learnings distilled from [`cathrynlavery/diagram-design`](https://github.com/cathrynlavery/diagram-design) (MIT, 52 editorial types at v2.6.32, synced 2026-09-19). That repo's tokens, density scale, and confirm-before-drawing discipline inform `diagram-studio`'s `SKILL.md` → `style-guide.md` → `cheatsheet.md` chain.
 
-> License: MIT, Copyright (c) 2025 Cathryn Lavery. Full notice in THIRD-PARTY-NOTICES.md at this plugin root: https://github.com/cathrynlavery/diagram-design/blob/main/LICENSE
+> License: MIT, Copyright (c) 2025 Cathryn Lavery. Full notice in THIRD-PARTY-NOTICES.md at this plugin root. Upstream: https://github.com/cathrynlavery/diagram-design/blob/main/LICENSE
 
 ## 1. Density 4/10 Is the Default — Whitespace Is Information
 
