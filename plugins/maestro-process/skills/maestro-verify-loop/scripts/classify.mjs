@@ -7,7 +7,7 @@ export const CLASSES = ['docs', 'test', 'deps', 'config', 'src', 'large', 'prote
 // What grades a change (CI, test runners, linters, type checks, manifests with scripts)
 // and what instructs an agent. A change to any of them can weaken the evaluator.
 export const DEFAULT_PROTECTED = [
-  '.github/**', '.gitlab-ci.yml', '.gitlab/**', '.circleci/**', 'Jenkinsfile', 'bitbucket-pipelines.yml', 'maestro-loop.json',
+  '.github/**', '.gitlab-ci.yml', '.gitlab/**', '.circleci/**', 'Jenkinsfile', 'bitbucket-pipelines.yml', '.maestro/**',
   '**/AGENTS.md', '**/CLAUDE.md', '**/GEMINI.md', '**/SKILL.md', '.claude/**', '.codex/**', '.cursor/**', '.agents/**', '.opencode/**', '.gemini/**',
   '**/package.json', '**/composer.json', '**/Cargo.toml', '**/pyproject.toml', '**/go.mod', 'Makefile',
   '**/vitest.config.*', '**/vitest.workspace.*', '**/jest.config.*', '**/playwright.config.*', '**/vite.config.*',
