@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Plugin } from '@opencode/plugin'
-import { AbsolutePath } from '@opencode/schema/schema'
-import { Skill } from '@opencode/schema/skill'
+import type { AbsolutePath } from '@opencode/schema/schema'
+import type { Skill } from '@opencode/schema/skill'
 import { AREAS } from './areas.js'
 import { parseFrontmatter } from './frontmatter.js'
 import { buildMap } from '../plugins/maestro-lean/map.mjs'
@@ -45,13 +45,14 @@ export default Plugin.define({
         const raw = await readFile(path, 'utf8').catch(() => null)
         if (raw === null) continue
         const { metadata, body } = parseFrontmatter(raw)
-        loaded.push(Skill.Info.make({
-          id: Skill.ID.make(skillId),
-          name: Skill.Name.make(metadata.name || skillId),
+        // The schema brands are compile-time only; the host never supplies @opencode/schema at runtime.
+        loaded.push({
+          id: skillId as Skill.ID,
+          name: (metadata.name || skillId) as Skill.Name,
           description: metadata.description,
-          path: AbsolutePath.make(path),
+          path: path as AbsolutePath,
           content: body,
-        }))
+        })
       }
     }
 
