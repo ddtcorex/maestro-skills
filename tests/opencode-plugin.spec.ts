@@ -82,6 +82,7 @@ describe('OpenCode skill plugin', () => {
 
   it('appends the lean rules once per request', async () => {
     const { hooks } = await register()
+    expect(hooks.map(hook => hook.name)).toEqual(['context'])
     const context = hooks.find(hook => hook.name === 'context')
     expect(context, 'no context hook registered').toBeDefined()
     const input = { system: [] as Array<{ type: string; text: string }> }
