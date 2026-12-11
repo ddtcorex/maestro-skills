@@ -80,6 +80,18 @@
       },
       "homepage": "https://github.com/ddtcorex/maestro-skills",
       "category": "development"
+    },
+    {
+      "name": "maestro-lean",
+      "source": "./plugins/maestro-lean",
+      "description": "Always-on smallest-change rules for every session: one rules file, a codebase map where the surface can build one, and an on demand review skill that checks a diff for over-engineering. Adapted from an MIT upstream, notice inside.",
+      "version": "5.6.1",
+      "author": {
+        "name": "DDTCoreX",
+        "email": "kaido4492@gmail.com"
+      },
+      "homepage": "https://github.com/ddtcorex/maestro-skills",
+      "category": "development"
     }
   ]
 }

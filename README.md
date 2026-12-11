@@ -2,10 +2,10 @@
 
 A unified skills library for AI coding agents, packaged as a universal plugin for **DeepSeek Harness (DSH)**, **Claude Code**, **Codex CLI**, **Antigravity CLI**, **OpenCode**, and **GitHub Copilot**:
 
-- **Domain skills** — **Govard** development-environment orchestration and its supported web frameworks (**Magento 2**, Laravel, Symfony, WordPress, generic PHP): architecture, linting, performance auditing, security scanning, code review, Hyvä/Luma frontend, backend APIs, plus `php-dev-core`, `ts-dev-core`, `go-dev-core`, `rust-dev-core` and `diagram-studio`.
+- **Domain skills**: **Govard** development-environment orchestration and its supported web frameworks (**Magento 2**, Laravel, Symfony, WordPress, generic PHP): architecture, linting, performance auditing, security scanning, code review, Hyvä/Luma frontend, backend APIs, plus `php-dev-core`, `ts-dev-core`, `go-dev-core`, `rust-dev-core` and `diagram-studio`.
 Every skill follows the open [Agent Skills standard](https://agentskills.io) (a `SKILL.md` file with `name`/`description` frontmatter), which all major AI Agent tools understand.
 
-> **Works best with [Govard](https://github.com/ddtcorex/govard).** Most command examples in the domain skills assume a Govard-managed dev environment (`govard sh -c "..."`, `govard tool magerun ...`) — without it, you'll need to adapt them to your own container/CLI setup. One-line install: `curl -fsSL https://raw.githubusercontent.com/ddtcorex/govard/master/install.sh | bash`.
+> **Works best with [Govard](https://github.com/ddtcorex/govard).** Most command examples in the domain skills assume a Govard-managed dev environment (`govard sh -c "..."`, `govard tool magerun ...`). Without it, you'll need to adapt them to your own container/CLI setup. One-line install: `curl -fsSL https://raw.githubusercontent.com/ddtcorex/govard/master/install.sh | bash`.
 
 ---
 
@@ -21,6 +21,7 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-design` | maestro-design, diagram-studio |
 | `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd, maestro-verify-loop, maestro-project-verifier, maestro-skill-improve |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
+| `maestro-lean` | lean-review |
 
 `maestro-process` is the only area with a hook. Its `hooks/hooks.json` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 1400 characters) that names the seven skills and when each applies. Claude Code adds that text to the session context; DSH does not run plugin hooks, so on DSH the same seven names must be listed in the agent instructions.
 
@@ -69,7 +70,7 @@ Every skill works identically on every listed tool.
 
 ## 💾 Installation
 
-### 1. DeepSeek Harness (DSH) — as a plugin (recommended)
+### 1. DeepSeek Harness (DSH) as a plugin (recommended)
 
 One command is a complete install. The plugin serves every area by default; set `areas` in its config row (for example `areas: [maestro-magento2, maestro-govard]`) to serve only some:
 
@@ -99,21 +100,21 @@ mechanisms: the plugin registers a skill provider, but a preset is an
 
 > This plugin used to copy that directory into `~/.dsh/.agent-presets/maestro-skills/` on
 > every boot and log that the preset was installed. DSH stopped reading that directory when
-> presets became declaration rows (2026-09-22) — the write changed nothing and the log
+> presets became declaration rows (2026-09-22): the write changed nothing and the log
 > misled. The template still ships in `.dsh-plugin/` because declaration rows are copied
 > from it by hand.
 
 **Codex + Claude delegation preset (optional bundles, optional preset):** when the web
 profile also installs the two optional subagent bundles (`@deepseek-ai/dsh-subagent-codex`
 and `@deepseek-ai/dsh-subagent-claude-code`), add a second declaration row for
-**"Maestro Skills + Subagents (Codex + Claude)"** — the same composition with
+**"Maestro Skills + Subagents (Codex + Claude)"**, the same composition with
 `subagent_codex` and `subagent_claude_code` tool rows enabled, so the model can delegate to
 those products through their official app-server/SDK result contract instead of whichever
 CLI happens to be on `PATH`. `src/subagent-variant.ts` is the executable definition of that
 derivation. Both providers authenticate via their native subscription login, so
 quota-limited accounts may see provider-side quota errors until the limit resets.
 
-The package builds itself on install via its `prepare` script. pnpm ≥ 10 blocks git-dependency build scripts until you allow them — if the first add reports an ignored build, copy the key pnpm prints into the profile's `pnpm-workspace.yaml` and re-run:
+The package builds itself on install via its `prepare` script. pnpm ≥ 10 blocks git-dependency build scripts until you allow them. If the first add reports an ignored build, copy the key pnpm prints into the profile's `pnpm-workspace.yaml` and re-run:
 ```yaml
 allowBuilds:
   '@ddtcorex/maestro-skills': true
@@ -133,7 +134,7 @@ To reference the plugin from a hand-written patch layer instead, the row must na
 
 ---
 
-### 2. Claude Code — as a plugin
+### 2. Claude Code as a plugin
 ```bash
 /plugin marketplace add ddtcorex/maestro-skills
 /plugin install maestro-magento2@ddtcorex   # one line per area you want
@@ -142,7 +143,7 @@ Updates: `/plugin marketplace update ddtcorex`.
 
 ---
 
-### 3. Codex CLI — as a plugin
+### 3. Codex CLI as a plugin
 ```bash
 codex plugin marketplace add ddtcorex/maestro-skills
 codex plugin add maestro-magento2@ddtcorex   # one line per area you want
@@ -151,7 +152,7 @@ Updates: `codex plugin marketplace upgrade ddtcorex`.
 
 ---
 
-### 4. Antigravity CLI — as a plugin
+### 4. Antigravity CLI as a plugin
 
 ```bash
 agy plugin install https://github.com/ddtcorex/maestro-skills/tree/master/plugins/maestro-magento2

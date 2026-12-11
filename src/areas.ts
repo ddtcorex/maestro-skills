@@ -9,4 +9,5 @@ export const AREAS: Record<string, readonly string[]> = {
   'maestro-design': ['maestro-design', 'diagram-studio'],
   'maestro-process': ['maestro-brainstorming', 'maestro-plan', 'maestro-execute', 'maestro-tdd', 'maestro-verify-loop', 'maestro-project-verifier', 'maestro-skill-improve'],
   'maestro-craft': ['prior-art-search', 'source-to-skill', 'principles-from-own-writing', 'decision-models'],
+  'maestro-lean': ['lean-review'],
 }
