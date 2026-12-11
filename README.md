@@ -171,7 +171,26 @@ agy plugin install https://github.com/ddtcorex/maestro-skills/tree/master/plugin
 
 ---
 
-### 5. OpenCode & GitHub Copilot — loose skill files (no plugin loader there)
+### 5. OpenCode plugin and GitHub Copilot loose skills
+
+OpenCode V2 loads plugins from `opencode.jsonc`. Install the catalog as one plugin and narrow it to the areas you need:
+
+```bash
+opencode plugin add @ddtcorex/maestro-skills@<exact-version>
+```
+
+```json
+{
+  "plugins": [
+    {
+      "package": "@ddtcorex/maestro-skills",
+      "options": { "areas": ["maestro-process", "maestro-magento2"] }
+    }
+  ]
+}
+```
+
+The plugin registers the same `SKILL.md` files the DSH provider serves. Its `./server` export is the OpenCode loader entry and `./opencode` is the same implementation named for direct use. It never copies skill text into a second tree. Omit `areas` to load every area. GitHub Copilot still uses loose skill files:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/install.sh | bash
@@ -184,10 +203,11 @@ curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/inst
 | OpenCode | `.opencode/skills/` | `~/.config/opencode/skills/` |
 | GitHub Copilot | `.github/skills/` | `~/.copilot/skills/` |
 
-> The installer only serves tools without a plugin loader. On Claude Code,
-> Codex CLI, Antigravity CLI and DSH, install the plugin (sections 1-4 above)
-> instead of linking loose files: a loose copy shadows the plugin with a
-> stale cache.
+> The installer is the fallback for GitHub Copilot and for OpenCode users who
+> prefer loose files over a plugin. On Claude Code, Codex CLI, Antigravity CLI
+> and DSH, install the plugin (sections 1-4 above) instead: a loose copy
+> shadows the plugin with a stale cache. On OpenCode, prefer the plugin above
+> for the same reason.
 > Upgrading from v4 (flat `skills/` layout): use the curl one-liner, or run
 > `install.sh` twice; the first run of a cached v4 script links nothing.
 > Upgrading from an install that used the removed `claude`, `codex` or `dsh`
