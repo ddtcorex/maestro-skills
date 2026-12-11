@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [5.7.0] - 2026-12-11
+
 ### Added
 
 - `maestro-lean`, an always-on smallest-change plugin. One `rules.md` adapted from an MIT upstream (notice in the plugin) is injected at Claude Code `SessionStart` (`startup`, `resume`, `clear`, `compact`) and in every `SubagentStart`, with a codebase map (`map.mjs`, 2000 character budget) at session start only. The OpenCode plugin appends the same rules and map as one system part per request when the `maestro-lean` area is loaded, and the area adds a `lean-review` skill for reviewing a diff for over-engineering.

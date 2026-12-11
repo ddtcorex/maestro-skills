@@ -1,7 +1,7 @@
 ---
 name: lean-review
 description: Use when reviewing a diff for over-engineering and for bugs, risk, load, missing tests and speed, reading the connected code and not only the diff. Each finding states the case that triggers it, in plain English.
-compatibility: claude, dsh
+compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 Review a change like the senior developer who will be paged when it breaks.
