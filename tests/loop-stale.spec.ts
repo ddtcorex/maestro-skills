@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { parseRunbook } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/stale.mjs'
 import { git, loopScript, tmpRepo } from './helpers/loop'
 
-const RUNBOOK = 'docs/verification/web/SKILL.md'
+const RUNBOOK = '.maestro/verification/web/SKILL.md'
 const stale = (repo: string, path = RUNBOOK) => {
   const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
   return JSON.parse(execFileSync('node', [loopScript, 'stale', path], { cwd: repo, encoding: 'utf8', env: { ...process.env, MAESTRO_LOOP_STATE: state } }))
@@ -17,7 +17,7 @@ const withRunbook = (front: (head: string) => string) => {
   writeFileSync(join(repo, 'src/app.ts'), 'export const a = 1\n')
   git(repo, 'add', '.')
   git(repo, 'commit', '-q', '-m', 'app')
-  mkdirSync(join(repo, 'docs/verification/web'), { recursive: true })
+  mkdirSync(join(repo, '.maestro/verification/web'), { recursive: true })
   writeFileSync(join(repo, RUNBOOK), `---\nname: web\n${front(git(repo, 'rev-parse', 'HEAD'))}---\n\n# Web runbook\n`)
   git(repo, 'add', '.')
   git(repo, 'commit', '-q', '-m', 'runbook')
@@ -51,7 +51,14 @@ describe('loop stale', () => {
   })
 
   it('a missing runbook fails closed', () => {
-    expect(stale(tmpRepo(), 'docs/verification/none/SKILL.md')).toMatchObject({ verdict: 'gated', reasons: ['error'] })
+    expect(stale(tmpRepo(), '.maestro/verification/none/SKILL.md')).toMatchObject({ verdict: 'gated', reasons: ['error'] })
+  })
+
+  it('refuses an untracked runbook', () => {
+    const repo = tmpRepo()
+    mkdirSync(join(repo, '.maestro/verification/web'), { recursive: true })
+    writeFileSync(join(repo, RUNBOOK), `---\nname: web\nverified-at: ${git(repo, 'rev-parse', 'HEAD')}\nsources: [src/**]\n---\n`)
+    expect(stale(repo)).toMatchObject({ verdict: 'gated', reasons: ['error'], error: `${RUNBOOK} is not tracked by git` })
   })
 
   it('review 5: quoted paths and files renamed out of a source glob make it stale', () => {
