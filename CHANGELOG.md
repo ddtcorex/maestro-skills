@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [5.7.1] - 2026-12-11
+
+### Fixed
+
+- The OpenCode plugin loads when installed from npm. It imported `@opencode/schema` at runtime, an optional peer the OpenCode host never supplies, so every load failed with `Cannot find package '@opencode/schema'`. The schema is now a type-only import, and a test pins `src/opencode.ts` to value imports the host resolves.
+
 ## [5.7.0] - 2026-12-11
 
 ### Added
