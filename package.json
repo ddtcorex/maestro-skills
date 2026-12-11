@@ -49,16 +49,21 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
-    "@opencode/plugin": "^2.5.1"
+    "@opencode/plugin": "^2.5.1",
+    "@opencode/schema": "^2.5.1"
   },
   "peerDependenciesMeta": {
     "@opencode/plugin": {
+      "optional": true
+    },
+    "@opencode/schema": {
       "optional": true
     }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
     "@opencode/plugin": "2.5.1",
+    "@opencode/schema": "2.5.1",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

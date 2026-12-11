@@ -14,6 +14,9 @@ importers:
       '@opencode/plugin':
         specifier: 2.5.1
         version: 2.5.1(redis@6.4.0)(vite@8.3.8(@types/node@26.6.6))
+      '@opencode/schema':
+        specifier: 2.5.1
+        version: 2.5.1
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
