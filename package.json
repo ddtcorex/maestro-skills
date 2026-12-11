@@ -24,6 +24,14 @@
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./opencode": {
+      "types": "./lib/opencode.d.ts",
+      "default": "./lib/opencode.js"
+    },
+    "./server": {
+      "types": "./lib/opencode.d.ts",
+      "default": "./lib/opencode.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -40,10 +48,17 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0"
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@opencode/plugin": "^2.5.1"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
+    "@opencode/plugin": "2.5.1",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

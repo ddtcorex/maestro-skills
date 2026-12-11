@@ -130,15 +130,20 @@ paths: it works for three tools, but for different reasons:
   `github.com/.../tree/<branch>/<path>` URL (`agy plugin install` accepts
   both, confirmed live).
 
-OpenCode and GitHub Copilot have no plugin-loader equivalent as of this
-writing. `install.sh` exists to bridge the gap for direct (non-plugin) use on
-those two tools only: it never tries to make one folder satisfy both tools,
-it links per-tool into whichever directory each one actually scans. Claude
-Code, Codex CLI, Antigravity CLI and DSH are not installer targets: each has
-its own plugin loader, and a loose copy linked beside a plugin install
-shadows it with a stale cache. On DSH the Cordis plugin is the single source
-of truth there, so `dsh plugin add` alone is a complete *skill* install. The
-agent preset is a separate step; see the next section.
+OpenCode V2 has a plugin loader. `src/opencode.ts` exports one plugin through
+`package.json#exports["./server"]`, with `./opencode` naming the same
+implementation for direct use; `setup(ctx)` reads the `areas` option and
+registers each `SKILL.md` from `plugins/<area>/skills/` through
+`ctx.skill.transform`. The plugin has no version field and no second skill
+tree, so version consistency stays owned by the package manifest and catalog
+tests. GitHub Copilot still has no plugin loader here. `install.sh` bridges
+that gap and remains an OpenCode fallback: it never tries to make one folder
+satisfy both tools, it links per tool into whichever directory each one scans.
+Claude Code, Codex CLI, Antigravity CLI and DSH are not installer targets:
+each has its own plugin loader, and a loose copy linked beside a plugin
+install shadows it with a stale cache. On DSH the Cordis plugin is the single
+source of truth there, so `dsh plugin add` alone is a complete *skill* install.
+The agent preset is a separate step; see the next section.
 
 ### The agent preset is a declaration row, not a directory (2026-09-22)
 
@@ -326,11 +331,12 @@ manual release step in the GitHub UI.
 1. Add a new `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`
    (Keep a Changelog format: `### Added` / `### Changed` / `### Fixed` etc.).
 2. Bump `"version"` to the same value in `package.json`,
-   `.claude-plugin/marketplace.json` (`metadata.version` and every entry) and
-   every `plugins/<area>/.claude-plugin/plugin.json`,
-   `plugins/<area>/.codex-plugin/plugin.json` and
-   `plugins/<area>/.antigravity-plugin/plugin.json`. `pnpm test` fails on any
-   mismatch.
+    `.claude-plugin/marketplace.json` (`metadata.version` and every entry) and
+    every `plugins/<area>/.claude-plugin/plugin.json`,
+    `plugins/<area>/.codex-plugin/plugin.json` and
+    `plugins/<area>/.antigravity-plugin/plugin.json`. `pnpm test` fails on any
+    mismatch. `package.json#exports["./server"]` and `./opencode` point at the
+    built `lib/opencode.js`; the OpenCode plugin carries no separate version.
 3. If a skill changed, run `claude plugin validate . --strict` and
    `claude --plugin-dir plugins/<area> plugin details <area>` locally first; for a
    change that affects Codex specifically, also run the
@@ -340,9 +346,12 @@ manual release step in the GitHub UI.
    there is no local equivalent of the Claude/Codex marketplace-add round-trip
    (`npx cordis` fails locally: the installed `@deepseek-ai/cordis` package
    depends on `@deepseek-ai/cordis-plugin-loader`, which is not a project
-   dependency here). The real DSH validation gate is external and CI-only,
-   the `awesome-dsh-plugin` submission check that reads `dsh.bundle.patch`
-   (see the `[1.0.4]` CHANGELOG entry for the manifest shape it expects).
+    dependency here). The real DSH validation gate is external and CI-only,
+    the `awesome-dsh-plugin` submission check that reads `dsh.bundle.patch`
+    (see the `[1.0.4]` CHANGELOG entry for the manifest shape it expects).
+    For an OpenCode change, also run `npm run build` and load the local
+    checkout through a temporary `OPENCODE_CONFIG_DIR` plugin entry; never
+    edit the real global config during a test.
 4. Merge the release-prep PR first (master is never a push target), then tag and push only the tag:
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z - <one-line summary>"

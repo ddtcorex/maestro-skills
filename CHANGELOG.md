@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- An OpenCode V2 plugin exported as `@ddtcorex/maestro-skills/opencode`. It registers every area skill from the existing `SKILL.md` files through `ctx.skill.transform`, accepts an `areas` option, and keeps one source of truth for skill content. `install.sh` stays as a loose file fallback for OpenCode and the path for GitHub Copilot.
+
 ## [5.6.1] - 2026-12-10
 
 ### Fixed
