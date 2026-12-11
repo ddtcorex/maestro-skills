@@ -1,0 +1,43 @@
+#!/bin/bash
+# SessionStart hook: inject the lean rules, then the codebase map when node can build one.
+# Bash builtins only for reading and escaping: a SessionStart hook can run with a broken PATH,
+# and each child process costs startup time. The map is the only child, and a failure drops it.
+
+set -euo pipefail
+
+case "$0" in
+  */*) dir="${0%/*}" ;;
+  *) dir="." ;;
+esac
+root="${dir}/.."
+
+read_file() {
+  local text=""
+  if [ -r "$1" ]; then
+    IFS= read -r -d '' text < "$1" || true
+    while [[ $text == *$'\n' ]]; do text="${text%$'\n'}"; done
+  fi
+  printf '%s' "$text"
+}
+
+rules="$(read_file "${root}/rules.md")"
+[ -n "$rules" ] || rules='Error reading the maestro-lean rules'
+
+map=""
+if command -v node >/dev/null 2>&1 && [ -r "${root}/map.mjs" ]; then
+  map="$(node "${root}/map.mjs" "$PWD" 2>/dev/null)" || map=""
+fi
+
+context="$rules"
+[ -z "$map" ] || context="${rules}"$'\n\n'"${map}"
+
+esc="$context"
+esc="${esc//\\/\\\\}"
+esc="${esc//\"/\\\"}"
+esc="${esc//$'\n'/\\n}"
+esc="${esc//$'\r'/\\r}"
+esc="${esc//$'\t'/\\t}"
+
+trap '' PIPE
+printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$esc" 2>/dev/null || true
+exit 0

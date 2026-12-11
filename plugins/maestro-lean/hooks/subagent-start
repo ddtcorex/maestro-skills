@@ -1,0 +1,29 @@
+#!/bin/bash
+# SubagentStart hook: inject the lean rules into every subagent. No map: a subagent works on one
+# task, and the map would be paid for in every subagent of a fan out.
+
+set -euo pipefail
+
+case "$0" in
+  */*) dir="${0%/*}" ;;
+  *) dir="." ;;
+esac
+root="${dir}/.."
+
+rules=""
+if [ -r "${root}/rules.md" ]; then
+  IFS= read -r -d '' rules < "${root}/rules.md" || true
+  while [[ $rules == *$'\n' ]]; do rules="${rules%$'\n'}"; done
+fi
+[ -n "$rules" ] || rules='Error reading the maestro-lean rules'
+
+esc="$rules"
+esc="${esc//\\/\\\\}"
+esc="${esc//\"/\\\"}"
+esc="${esc//$'\n'/\\n}"
+esc="${esc//$'\r'/\\r}"
+esc="${esc//$'\t'/\\t}"
+
+trap '' PIPE
+printf '{"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"%s"}}\n' "$esc" 2>/dev/null || true
+exit 0

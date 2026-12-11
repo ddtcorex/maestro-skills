@@ -17,6 +17,7 @@ interface RegisteredSkill {
 function mockCtx(options: Record<string, unknown> = {}) {
   const registered: RegisteredSkill[] = []
   const warnings: string[] = []
+  const hooks: Array<{ name: string; callback: (input: { system: Array<{ type: string; text: string }> }) => void }> = []
   const ctx = {
     options,
     skill: {
@@ -25,9 +26,14 @@ function mockCtx(options: Record<string, unknown> = {}) {
         return { dispose: async () => {} }
       }),
     },
+    session: {
+      hook: vi.fn((name: string, callback: (input: { system: Array<{ type: string; text: string }> }) => void) => {
+        hooks.push({ name, callback })
+      }),
+    },
     logger: { warn: (message: string) => warnings.push(message) },
   }
-  return { ctx, registered, warnings }
+  return { ctx, registered, warnings, hooks }
 }
 
 async function register(options: Record<string, unknown> = {}) {
@@ -72,6 +78,28 @@ describe('OpenCode skill plugin', () => {
     const { registered, warnings } = await register({ areas: ['nope'] })
     expect(registered).toEqual([])
     expect(warnings.some(message => message.includes('nope'))).toBe(true)
+  })
+
+  it('appends the lean rules once per request', async () => {
+    const { hooks } = await register()
+    expect(hooks.map(hook => hook.name)).toEqual(['context'])
+    const context = hooks.find(hook => hook.name === 'context')
+    expect(context, 'no context hook registered').toBeDefined()
+    const input = { system: [] as Array<{ type: string; text: string }> }
+    context!.callback(input)
+    context!.callback(input)
+    expect(input.system).toHaveLength(1)
+    expect(input.system[0].text).toContain('# Smallest complete change')
+  })
+
+  it('registers no context hook without the area', async () => {
+    const { hooks } = await register({ areas: ['maestro-process'] })
+    expect(hooks).toEqual([])
+  })
+
+  it('registers lean-review with the other skills', async () => {
+    const { registered } = await register()
+    expect(registered.map(skill => skill.id)).toContain('lean-review')
   })
 
   it('keeps the Cordis apply export intact', () => {
