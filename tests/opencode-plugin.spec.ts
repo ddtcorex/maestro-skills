@@ -102,6 +102,14 @@ describe('OpenCode skill plugin', () => {
     expect(registered.map(skill => skill.id)).toContain('lean-review')
   })
 
+  it('value-imports only what the OpenCode host supplies at runtime', () => {
+    // The host resolves only effect and @opencode/plugin for a plugin; an optional peer is never installed.
+    const source = readFileSync(new URL('../src/opencode.ts', import.meta.url), 'utf8')
+    const valueImports = [...source.matchAll(/^import (?!type )[^\n]*? from '([^']+)'/gm)].map(match => match[1])
+    const bare = valueImports.filter(spec => !spec.startsWith('.') && !spec.startsWith('node:'))
+    expect(bare).toEqual(['@opencode/plugin'])
+  })
+
   it('keeps the Cordis apply export intact', () => {
     expect(typeof apply).toBe('function')
   })
