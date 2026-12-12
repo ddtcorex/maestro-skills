@@ -46,6 +46,10 @@ This is a report the user asked for, so give it in full.
      new dependency for a few lines
    - yagni: abstraction with one implementation, config nobody sets
    - merge: near-copies that must change together
+   - tests: a new test that takes the same code path as a neighbour and
+     differs only by its input value
+   - comments: a comment that narrates the change ("fixed X", "was Y") or
+     that the change made false
    - split: one function doing several unrelated jobs, so it is hard to read
      or test. Split by job, never by line count, and never into helpers that
      exist only to make a function shorter.

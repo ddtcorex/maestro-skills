@@ -20,7 +20,7 @@ describe('maestro-lean contract', () => {
     expect(existsSync(rules), 'rules.md is missing').toBe(true)
     const text = readFileSync(rules, 'utf8')
     expect(text.startsWith('# Smallest complete change')).toBe(true)
-    for (const token of ['Never cut', 'every caller', 'standard library', 'shortcut:'])
+    for (const token of ['Never cut', 'every caller', 'standard library', 'shortcut:', 'Same branch is not a new test', 'a comment the change makes false'])
       expect(text, token).toContain(token)
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThan(4500)
     expect(text).not.toMatch(/[\u2013\u2014]/)

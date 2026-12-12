@@ -162,6 +162,12 @@ describe('maestro-process contract', () => {
     expect(raw).toMatch(/run the project's (whole )?(test )?suite/i)
   })
 
+  it('maestro-tdd ties edge-case tests to branches the code takes, not a fixed checklist', () => {
+    const raw = readFileSync(skillPath('maestro-tdd', 'SKILL.md'), 'utf8')
+    expect(raw).toContain('Same branch is not a new test')
+    expect(raw).not.toMatch(/Edge cases of the rule are covered: empty, limits, invalid input, unauthorised/)
+  })
+
   it('a blocked step never stops the work: tdd and execute say what to do and what to report', () => {
     const tdd = readFileSync(skillPath('maestro-tdd', 'SKILL.md'), 'utf8')
     const exec = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
