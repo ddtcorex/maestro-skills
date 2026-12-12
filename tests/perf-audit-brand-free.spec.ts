@@ -5,7 +5,7 @@ import { loadPerfTemplate, loadThemeDoc, devCoreRefs } from './helpers/report-te
 
 const skillDir = join(__dirname, '..', 'plugins', 'maestro-magento2', 'skills', 'magento2-performance-audit')
 const refsDir = join(skillDir, 'references')
-// Task 1 files: the only references carrying brand defaults.
+// The only references carrying brand defaults.
 const brandFiles = [
   join(devCoreRefs, 'report-perf.html.template'),
   join(devCoreRefs, 'report-theme.css'),
@@ -87,7 +87,7 @@ const fontSystem = new Set([
   'consolas',
   'monospace',
 ])
-// Absolute sample hosts in the Task 1 files: placeholders or the token source.
+// Absolute sample hosts in those files: placeholders or the token source.
 // Anchored full match: a suffix pin would let outside hosts through.
 const hostAllow = /^example\.test$/i
 const dashPattern = /[\u2013\u2014]/
@@ -125,7 +125,7 @@ function families(text: string): string[] {
 }
 
 describe('perf-audit brand allowlist gate', () => {
-  it('defaults the Task 1 references to the allowlisted brand term', () => {
+  it('defaults the brand references to the allowlisted brand term', () => {
     for (const file of brandFiles) {
       expect(readFileSync(file, 'utf-8')).toMatch(brandTerm)
     }
@@ -166,7 +166,7 @@ describe('perf-audit brand allowlist gate', () => {
     }
   })
 
-  it('keeps absolute hosts in the Task 1 files on the placeholder allowlist', () => {
+  it('keeps absolute hosts in the brand files on the placeholder allowlist', () => {
     for (const file of brandFiles) {
       const text = readFileSync(file, 'utf-8')
       const schemeHosts = [...text.matchAll(/https?:\/\/([^/\s"'`]+)/gi)].map((m) =>

@@ -6,14 +6,12 @@ import { fileURLToPath } from 'node:url'
 const repo = (p: string): string => join(fileURLToPath(new URL('..', import.meta.url)), p)
 const pluginSource = readFileSync(repo('src/index.ts'), 'utf8')
 
-// The plugin used to copy `.dsh-plugin/` into `$DSH_HOME/.agent-presets/<id>/`
-// on every boot and log "DSH agent preset installed at …". DSH stopped reading
-// that directory when presets became `@deepseek-ai/dsh-agent-preset`
-// declaration rows (2026-09-22): the profile's `cordis.patch.yml` declares
-// `preset-maestro-skills` / `preset-maestro-skills-subagents` directly, and the
-// write path did nothing but litter and mislead. It is removed; these pin that
-// it stays removed and that the template it wrote from still ships, because the
-// declaration rows are hand-copied from it.
+// DSH reads presets from `@deepseek-ai/dsh-agent-preset` declaration rows, not from
+// `$DSH_HOME/.agent-presets/`: the profile's `cordis.patch.yml` declares
+// `preset-maestro-skills` / `preset-maestro-skills-subagents` directly. A write to
+// that directory would litter and mislead (an "installed" log for a roster nothing
+// reads), so these pin that the plugin never writes it and that the template the
+// declaration rows are hand-copied from still ships.
 describe('agent preset installation', () => {
   it('the plugin never writes the directory DSH stopped reading', () => {
     expect(pluginSource).not.toMatch(/agent-presets/)
