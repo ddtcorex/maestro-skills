@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-12
+
 ### Breaking
 
 - Project maestro files live under `.maestro/`. The loop config moves from `maestro-loop.json` to `.maestro/loop.json` and runbooks move from `docs/verification/<app>/` to `.maestro/verification/<app>/`; the old paths are not read. `resolve` throws `maestro-loop.json moved to .maestro/loop.json` when a root config is left behind, and `resolve` or `stale` throws `<path> is not tracked by git` for a config or runbook that is neither tracked nor staged. `classify` protects all of `.maestro/**`.

@@ -1,6 +1,6 @@
 {
   "name": "maestro-design",
-  "version": "5.7.1",
+  "version": "6.0.0",
   "description": "Design system work and editorial diagrams: Tailwind and shadcn/ui, accessibility, Figma to code, Mermaid with a CLI verifier.",
   "author": {
     "name": "DDTCoreX",
