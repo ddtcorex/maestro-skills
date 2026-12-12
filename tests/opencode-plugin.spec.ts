@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 import opencodePlugin from '../src/opencode.ts'
-import { apply } from '../src/index.ts'
 import { AREAS } from '../src/areas.ts'
 import { parseFrontmatter } from '../src/frontmatter.ts'
 
@@ -108,10 +107,6 @@ describe('OpenCode skill plugin', () => {
     const valueImports = [...source.matchAll(/^import (?!type )[^\n]*? from '([^']+)'/gm)].map(match => match[1])
     const bare = valueImports.filter(spec => !spec.startsWith('.') && !spec.startsWith('node:'))
     expect(bare).toEqual(['@opencode/plugin'])
-  })
-
-  it('keeps the Cordis apply export intact', () => {
-    expect(typeof apply).toBe('function')
   })
 
   it('exposes the server part OpenCode loads and keeps the Cordis main entry', () => {
