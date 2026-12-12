@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-12
+
+### Changed
+
+- maestro-lean rules: comment only the why the code cannot show; never narrate the change ("fixed X", "was Y"), and update or delete a comment the change makes false in the same diff. Same branch is not a new test: a case that differs from a neighbour only by its input is added only when the code takes a different path for it.
+- maestro-tdd ties edge-case tests to the branches the code takes instead of a fixed checklist; lean-review flags same-branch tests and narrating or stale comments.
+- Removed change-history comments and one vacuous `typeof` test from the repository's own code.
+
 ## [6.0.0] - 2026-12-12
 
 ### Breaking
