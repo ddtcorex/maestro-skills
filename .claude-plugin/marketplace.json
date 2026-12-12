@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "DDTCoreX skill plugins: Govard, Magento 2, PHP and design, one plugin per area.",
-    "version": "6.0.0"
+    "version": "6.1.0"
   },
   "plugins": [
     {
       "name": "maestro-govard",
       "source": "./plugins/maestro-govard",
       "description": "Govard dev-environment skills: the toolbox, Magento, Laravel, Symfony and WordPress commands, and Govard in detached review worktrees.",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "author": {
         "name": "DDTCoreX",
         "email": "kaido4492@gmail.com"
@@ -25,7 +25,7 @@
       "name": "maestro-magento2",
       "source": "./plugins/maestro-magento2",
       "description": "Magento 2 skills: core architecture, backend APIs, Luma and Hyva frontends, linting, code review, performance audit and security scan.",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "author": {
         "name": "DDTCoreX",
         "email": "kaido4492@gmail.com"
@@ -37,7 +37,7 @@
       "name": "maestro-dev-standards",
       "source": "./plugins/maestro-dev-standards",
       "description": "Language rules every project builds on, before any framework specifics: php-dev-core, ts-dev-core, go-dev-core and rust-dev-core; CSS rules later.",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "author": {
         "name": "DDTCoreX",
         "email": "kaido4492@gmail.com"
@@ -49,7 +49,7 @@
       "name": "maestro-design",
       "source": "./plugins/maestro-design",
       "description": "Design system work and editorial diagrams: Tailwind and shadcn/ui, accessibility, Figma to code, Mermaid with a CLI verifier.",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "author": {
         "name": "DDTCoreX",
         "email": "kaido4492@gmail.com"
@@ -61,7 +61,7 @@
       "name": "maestro-process",
       "source": "./plugins/maestro-process",
       "description": "Process skills trimmed to what is measured: design before code, a plan that records decisions and not code, inline plan execution with one final review, and test-first for code with logic. Each skill opens by saying when it does not apply, and none starts another.",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "author": {
         "name": "DDTCoreX",
         "email": "kaido4492@gmail.com"
@@ -73,7 +73,7 @@
       "name": "maestro-craft",
       "source": "./plugins/maestro-craft",
       "description": "Working method for agents: search for prior art before building, turn source material into verified skills, derive writing principles from your own artifacts, and admit and measure a decision model before wiring it in.",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "author": {
         "name": "DDTCoreX",
         "email": "kaido4492@gmail.com"
@@ -85,7 +85,7 @@
       "name": "maestro-lean",
       "source": "./plugins/maestro-lean",
       "description": "Always-on smallest-change rules for every session: one rules file, a codebase map where the surface can build one, and an on demand review skill that checks a diff for over-engineering. Adapted from an MIT upstream, notice inside.",
-      "version": "6.0.0",
+      "version": "6.1.0",
       "author": {
         "name": "DDTCoreX",
         "email": "kaido4492@gmail.com"
