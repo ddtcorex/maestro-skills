@@ -39,7 +39,7 @@ Write the test that reproduces the bug first, watch it fail for that reason, the
 - It names the production change that would make it fail, before you write it.
 - It asserts on real behaviour, never on what a mock was called with.
 - Test-only code stays in test helpers, out of production classes.
-- Edge cases of the rule are covered: empty, limits, invalid input, unauthorised.
+- It covers the edge cases the code branches on (empty, limits, invalid input, unauthorised), one test per branch. Same branch is not a new test: a case that differs from a neighbour only by its input value is added when the code takes a different path for it.
 
 ## Rationalizations
 
