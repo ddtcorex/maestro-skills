@@ -5,10 +5,8 @@
  * These are NOT called at runtime. DSH reads presets from
  * `@deepseek-ai/dsh-agent-preset` declaration rows; `$DSH_HOME/.agent-presets/`
  * is read by nothing (upstream: "Before declaration rows, a user preset was a
- * directory … Nothing reads that directory any more"). This plugin used to
- * materialize the base and the variant into that directory on every boot,
- * which wrote files no roster could see and logged a success that changed
- * nothing.
+ * directory … Nothing reads that directory any more"), so the plugin writes
+ * no preset files.
  *
  * They stay as the executable definition of how the variant is derived: the
  * shipped `preset-maestro-skills-subagents` row is regenerated from
