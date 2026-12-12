@@ -56,8 +56,12 @@ describe('loop classify', () => {
   })
 
   it('CI definitions and loop config are protected', () => {
-    for (const p of ['.github/workflows/ci.yml', '.gitlab-ci.yml', 'maestro-loop.json', 'AGENTS.md', 'sub/CLAUDE.md'])
+    for (const p of ['.github/workflows/ci.yml', '.gitlab-ci.yml', '.maestro/loop.json', '.maestro/verification/web/features/login.md', 'AGENTS.md', 'sub/CLAUDE.md'])
       expect(c([f(p, 'M')]).class, p).toBe('protected')
+  })
+
+  it('a root maestro-loop.json is no longer protected by name', () => {
+    expect(c([f('maestro-loop.json', 'M')]).class).toBe('config')
   })
 
   it('project protectedPaths add', () => {

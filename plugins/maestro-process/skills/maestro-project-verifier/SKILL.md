@@ -29,7 +29,7 @@ Interview the repo, not the user. Ask the user only what you cannot observe.
 - Observe: screenshots, transcripts, response bodies, logs, exit codes and database state.
 - Isolate: can two instances run side by side. If not, say so. Refusing to double drive a shared instance beats corrupting a session.
 
-Write `<project>/docs/verification/<app>/SKILL.md` with frontmatter and these sections in order. The frontmatter carries `verified-at: <commit sha>` of the last proven run and `sources:`, a list of globs for the code the runbook drives; the loop's `stale` check reads both, and a runbook without them is always stale.
+Write `<project>/.maestro/verification/<app>/SKILL.md` with frontmatter and these sections in order. The frontmatter carries `verified-at: <commit sha>` of the last proven run and `sources:`, a list of globs for the code the runbook drives; the loop's `stale` check reads both, and a runbook without them is always stale.
 
 - **Launch**: exact command, how to tell it is ready, and teardown.
 Ready means the instance is usable from an empty data dir, including migrations and seed data. A process or health check answering is not ready while init work is still running.

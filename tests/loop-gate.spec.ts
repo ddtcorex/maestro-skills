@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { compare, deriveChecks, roundVerdict, runChecks } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/gate.mjs'
-import { git, loopScript, loopScripts, tmpRepo } from './helpers/loop'
+import { git, loopScript, loopScripts, tmpRepo, writeLoopConfig } from './helpers/loop'
 
 const r = (command: string, ok: boolean) => ({ command, ok, code: ok ? 0 : 1 })
 
@@ -97,7 +97,7 @@ describe('loop gate', () => {
   it('loop.mjs gate runs baseline, then reports new red and keeps or discards rounds', () => {
     const repo = tmpRepo()
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
-    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['test -f ok', 'test ! -f broken'] }))
+    writeLoopConfig(repo, { checks: ['test -f ok', 'test ! -f broken'] })
     writeFileSync(join(repo, 'ok'), '')
     git(repo, 'add', '.')
     git(repo, 'commit', '-q', '-m', 'config')
@@ -165,7 +165,7 @@ describe('loop gate', () => {
   it('review C2: gate on a dirty working tree fails closed', () => {
     const repo = tmpRepo()
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
-    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['true'] }))
+    writeLoopConfig(repo, { checks: ['true'] })
     const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') }
     const out = JSON.parse(execFileSync('node', [loopScript, 'gate', '--base', 'master'], { cwd: repo, encoding: 'utf8', env }))
     expect(out).toMatchObject({ verdict: 'gated', reasons: ['error'] })
@@ -175,7 +175,7 @@ describe('loop gate', () => {
   const roundRepo = () => {
     const repo = tmpRepo()
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
-    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['test ! -f a', 'test ! -f b'] }))
+    writeLoopConfig(repo, { checks: ['test ! -f a', 'test ! -f b'] })
     git(repo, 'add', '.')
     git(repo, 'commit', '-q', '-m', 'config')
     git(repo, 'checkout', '-q', '-b', 'work')

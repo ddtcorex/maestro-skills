@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { normalizeRemote, resolve } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/resolve.mjs'
-import { loopScript, tmpRepo } from './helpers/loop'
+import { normalizeRemote, readConfigs, resolve } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/resolve.mjs'
+import { git, loopScript, tmpRepo, writeLoopConfig } from './helpers/loop'
 
 const run = (cwd: string, args: string[], env: Record<string, string> = {}) =>
   JSON.parse(execFileSync('node', [loopScript, ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...env } }))
@@ -73,6 +73,47 @@ describe('loop resolve', () => {
     expect(out.mode).toBe('gated')
   })
 
+  it('reads .maestro/loop.json', () => {
+    const repo = tmpRepo()
+    writeLoopConfig(repo, { checks: ['make test'] })
+    const cfg = readConfigs(repo)
+    expect(cfg.project).toEqual({ checks: ['make test'] })
+    expect(cfg.projectPath.endsWith('.maestro/loop.json')).toBe(true)
+  })
+
+  it('refuses a leftover root config', () => {
+    const repo = tmpRepo()
+    writeFileSync(join(repo, 'maestro-loop.json'), '{}')
+    git(repo, 'add', 'maestro-loop.json')
+    expect(() => readConfigs(repo)).toThrow('maestro-loop.json moved to .maestro/loop.json')
+    writeLoopConfig(repo, { checks: ['true'] })
+    expect(() => readConfigs(repo)).toThrow('maestro-loop.json moved to .maestro/loop.json')
+  })
+
+  it('refuses an untracked config', () => {
+    const repo = tmpRepo()
+    mkdirSync(join(repo, '.maestro'), { recursive: true })
+    writeFileSync(join(repo, '.maestro', 'loop.json'), '{}')
+    expect(() => readConfigs(repo)).toThrow('.maestro/loop.json is not tracked by git')
+  })
+
+  it('accepts a staged config', () => {
+    const repo = tmpRepo()
+    writeLoopConfig(repo, { checks: ['true'] })
+    expect(readConfigs(repo).project).toEqual({ checks: ['true'] })
+  })
+
+  it('no config is fine', () => {
+    expect(readConfigs(tmpRepo()).project).toBeUndefined()
+  })
+
+  it('outside a git repo names the tracking problem', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'loop-plain-'))
+    mkdirSync(join(dir, '.maestro'), { recursive: true })
+    writeFileSync(join(dir, '.maestro', 'loop.json'), '{}')
+    expect(() => readConfigs(dir)).toThrow('.maestro/loop.json is not tracked by git')
+  })
+
   it('invalid user JSON fails closed via loop.mjs', () => {
     const repo = tmpRepo()
     const bad = join(mkdtempSync(join(tmpdir(), 'loop-cfg-')), 'loop.json')
@@ -100,7 +141,7 @@ describe('loop resolve', () => {
 
   it('minor: resolve from a subdirectory reads the project config at the repo root', () => {
     const repo = tmpRepo()
-    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['make test'] }))
+    writeLoopConfig(repo, { checks: ['make test'] })
     mkdirSync(join(repo, 'src'))
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
     expect(run(join(repo, 'src'), ['resolve'], { MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') })).toMatchObject({ checks: ['make test'] })

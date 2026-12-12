@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { git, matchGlob } from './classify.mjs'
+import { assertTracked } from './resolve.mjs'
 
 const unquote = (s) => s.replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2')
 
@@ -25,6 +26,7 @@ export function parseRunbook(text) {
 }
 
 export function staleness(cwd, runbook) {
+  assertTracked(cwd, runbook)
   const { verifiedAt, sources } = parseRunbook(readFileSync(join(cwd, runbook), 'utf8'))
   const missingKeys = [...(verifiedAt ? [] : ['no verified-at']), ...(sources.length ? [] : ['no sources'])]
   if (missingKeys.length) return { stale: true, changed: [], reasons: missingKeys }

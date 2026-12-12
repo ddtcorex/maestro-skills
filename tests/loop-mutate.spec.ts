@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { hunkRanges, pickAdapter, strykerArgs, survivors } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/mutate.mjs'
-import { git, loopScript, tmpRepo } from './helpers/loop'
+import { git, loopScript, tmpRepo, writeLoopConfig } from './helpers/loop'
 
 const dirWith = (files: Record<string, string>) => {
   const dir = mkdtempSync(join(tmpdir(), 'loop-mutate-'))
@@ -84,7 +84,7 @@ describe('loop mutate', () => {
   it('loop.mjs mutate with mutation off records a failed proof without running', () => {
     const repo = tmpRepo()
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
-    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ mutation: 'off' }))
+    writeLoopConfig(repo, { mutation: 'off' })
     git(repo, 'add', '.')
     git(repo, 'commit', '-q', '-m', 'off')
     const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'none.json') }

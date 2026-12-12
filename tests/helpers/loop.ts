@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { repoRoot } from './skills'
@@ -19,6 +19,13 @@ export function tmpRepo(): string {
   git(dir, 'add', '.')
   git(dir, 'commit', '-q', '-m', 'base')
   return dir
+}
+
+/** Write `.maestro/loop.json` and stage it: staged counts as tracked. */
+export function writeLoopConfig(repo: string, config: object): void {
+  mkdirSync(join(repo, '.maestro'), { recursive: true })
+  writeFileSync(join(repo, '.maestro', 'loop.json'), JSON.stringify(config))
+  git(repo, 'add', '.maestro/loop.json')
 }
 
 export { git }

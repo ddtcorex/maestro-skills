@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkPromises, ciState, decide } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/decide.mjs'
 import { resolve } from '../plugins/maestro-process/skills/maestro-verify-loop/scripts/resolve.mjs'
-import { git, loopScript, tmpRepo } from './helpers/loop'
+import { git, loopScript, tmpRepo, writeLoopConfig } from './helpers/loop'
 
 const REMOTE = 'github.com/acme/w'
 const good = () => ({
@@ -211,7 +211,7 @@ describe('loop decide', () => {
     const repo = tmpRepo()
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
     writeFileSync(join(state, 'user.json'), JSON.stringify({ mode: 'full', maxMode: 'full' }))
-    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['true'] }))
+    writeLoopConfig(repo, { checks: ['true'] })
     git(repo, 'add', '.')
     git(repo, 'commit', '-q', '-m', 'config')
     git(repo, 'checkout', '-q', '-b', 'work')
@@ -239,7 +239,7 @@ describe('loop decide', () => {
   it('review I1: promises register only before the work, and never change once registered', () => {
     const repo = tmpRepo()
     const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
-    writeFileSync(join(repo, 'maestro-loop.json'), JSON.stringify({ checks: ['true'] }))
+    writeLoopConfig(repo, { checks: ['true'] })
     git(repo, 'add', '.')
     git(repo, 'commit', '-q', '-m', 'config')
     git(repo, 'checkout', '-q', '-b', 'work')

@@ -31,7 +31,7 @@ Run every command from the repository root as `node <folder>/scripts/loop.mjs <c
 
 ## Runbooks
 
-Before driving the app with a project runbook (`docs/verification/<app>/SKILL.md`), run `stale <runbook>` with its path from the repository root. When it is stale, or when the runbook's Doctor check fails, refresh the runbook with `maestro-project-verifier` before trusting it.
+Before driving the app with a project runbook (`.maestro/verification/<app>/SKILL.md`), run `stale <runbook>` with its path from the repository root. When it is stale, or when the runbook's Doctor check fails, refresh the runbook with `maestro-project-verifier` before trusting it.
 
 ## Judgment the CLI cannot make
 

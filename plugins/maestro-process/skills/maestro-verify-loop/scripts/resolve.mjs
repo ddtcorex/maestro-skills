@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CLASSES } from './classify.mjs'
+import { CLASSES, git } from './classify.mjs'
 
 const MODES = ['gated', 'full']
 export const USER_KEYS = ['mode', 'maxMode', 'autoMerge', 'floors', 'maxFixRounds', 'maxAutoMergeLines', 'deployRemotes']
@@ -86,10 +86,18 @@ export function userConfigPath(env = process.env) {
   return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'maestro', 'loop.json')
 }
 
+/** A staged file counts as tracked; an untracked config could differ per clone. */
+export function assertTracked(cwd, rel) {
+  try { git(cwd, ['ls-files', '--error-unmatch', '--', rel]) }
+  catch { throw new Error(`${rel} is not tracked by git`) }
+}
+
 /** Both config files for a repo; a missing file is undefined. */
 export function readConfigs(cwd, env = process.env) {
   const userPath = userConfigPath(env)
-  const projectPath = join(cwd, 'maestro-loop.json')
+  const projectPath = join(cwd, '.maestro', 'loop.json')
+  if (existsSync(join(cwd, 'maestro-loop.json'))) throw new Error('maestro-loop.json moved to .maestro/loop.json')
+  if (existsSync(projectPath)) assertTracked(cwd, '.maestro/loop.json')
   return { user: readJson(userPath), project: readJson(projectPath), userPath, projectPath }
 }
 
