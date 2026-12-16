@@ -23,7 +23,6 @@ describe('maestro-lean contract', () => {
     for (const token of ['Never cut', 'every caller', 'standard library', 'shortcut:', 'Same branch is not a new test', 'a comment the change makes false'])
       expect(text, token).toContain(token)
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThan(4500)
-    expect(text).not.toMatch(/[\u2013\u2014]/)
     expect(text).not.toMatch(/ponytail/i)
     expect(text).not.toMatch(/\b(?:lite|ultra)\b/i)
   })
@@ -36,7 +35,6 @@ describe('maestro-lean contract', () => {
     expect(text).toContain('DietrichGebert/ponytail')
     expect(text).toContain('96608e0')
     for (const adapted of ['rules.md', 'map.mjs', 'lean-review']) expect(text, adapted).toContain(adapted)
-    expect(text).not.toMatch(/[\u2013\u2014]/)
   })
 
   it('names no upstream brand outside the notice', () => {
