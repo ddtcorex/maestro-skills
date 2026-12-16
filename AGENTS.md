@@ -198,8 +198,9 @@ cross-tool-sharing convention along with `compatibility` and `metadata`):
   `depends: [govard-toolbox]`, and `govard-laravel`, `govard-symfony` and
   `govard-wordpress` declare `depends: [govard-toolbox, php-dev-core]`.
   `php-dev-core` itself declares `depends: [govard-toolbox]`.
-- `maestro-design`, `diagram-studio` and `review-in-worktree` declare no
-  `depends:` field.
+- `maestro-design`, `maestro-design-system`, `maestro-product-ui`,
+  `maestro-design-review`, `maestro-design-artifacts`, `diagram-studio` and
+  `review-in-worktree` declare no `depends:` field.
 
 When editing a dependency's SKILL.md (`magento2-dev-core`, `govard-toolbox`),
 check whether the change invalidates guidance in the skills that depend on it.

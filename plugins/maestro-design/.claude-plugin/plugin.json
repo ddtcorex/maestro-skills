@@ -1,7 +1,7 @@
 {
   "name": "maestro-design",
   "version": "6.1.0",
-  "description": "Design system work and editorial diagrams: Tailwind and shadcn/ui, accessibility, Figma to code, Mermaid with a CLI verifier.",
+  "description": "Design skills for web UI in any stack: DESIGN.md systems, product UI, screenshot review, slides, email, posters, prototypes, and editorial diagrams with a Mermaid verifier.",
   "author": {
     "name": "DDTCoreX",
     "email": "kaido4492@gmail.com"
