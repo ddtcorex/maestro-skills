@@ -90,7 +90,6 @@ const fontSystem = new Set([
 // Absolute sample hosts in those files: placeholders or the token source.
 // Anchored full match: a suffix pin would let outside hosts through.
 const hostAllow = /^example\.test$/i
-const dashPattern = /[\u2013\u2014]/
 
 function walkFiles(dir: string): string[] {
   const out: string[] = []
@@ -229,12 +228,6 @@ describe('perf-audit comparison fixtures', () => {
           expect(String(row[col]).length).toBeGreaterThan(0)
         }
       }
-    }
-  })
-
-  it('keeps fixtures free of em and en dashes', () => {
-    for (const file of [beforePath, afterPath]) {
-      expect(readFileSync(file, 'utf-8')).not.toMatch(dashPattern)
     }
   })
 })

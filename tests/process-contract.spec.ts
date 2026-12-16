@@ -95,8 +95,6 @@ describe('maestro-process contract', () => {
     const ctx = parsed.hookSpecificOutput.additionalContext
     for (const skill of PROCESS) expect(ctx, skill).toContain(skill)
     expect(Buffer.byteLength(ctx, 'utf8')).toBeLessThan(4000)
-    expect(ctx).not.toMatch(/[\u2013\u2014]/)
-    expect(readFileSync(join(PLUGIN, 'hooks', 'bootstrap.md'), 'utf8')).not.toMatch(/[\u2013\u2014]/)
   })
 
   it('carries the MIT notice and the exact upstream ref it was forked from', () => {
@@ -140,10 +138,9 @@ describe('maestro-process contract', () => {
         expect(raw()).toMatch(/^## When not to use/im)
       })
 
-      it('never invokes another skill, creates a worktree or carries an em or en dash', () => {
+      it('never invokes another skill or creates a worktree', () => {
         expect(raw()).not.toMatch(/REQUIRED SUB-SKILL|superpowers:/)
         expect(raw()).not.toMatch(/git worktree add/)
-        expect(raw()).not.toMatch(/[\u2013\u2014]/)
       })
     })
   }

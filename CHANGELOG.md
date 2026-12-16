@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The tests no longer forbid em and en dashes. Punctuation follows the text around it.
+
 ## [6.1.0] - 2026-12-12
 
 ### Changed

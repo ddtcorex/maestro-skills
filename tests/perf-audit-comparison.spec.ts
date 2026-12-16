@@ -72,54 +72,9 @@ describe('perf-audit same metrics comparison matrix', () => {
     expect(body).toContain('category_small - before/after')
   })
 
-  it('keeps the comparison gate headings and sample matrix rows free of em and en dashes', () => {
-    const lines = template().split('\n')
-    const targets = lines.filter(
-      (line) =>
-        line.startsWith('## Comparison Gate') ||
-        line.startsWith('## Comparison Matrix') ||
-        line.startsWith('| home') ||
-        line.startsWith('| category_small'),
-    )
-    expect(targets.length).toBeGreaterThanOrEqual(4)
-    for (const line of targets) {
-      expect(line).not.toMatch(/[\u2013\u2014]/)
-    }
-  })
-
-  it('keeps the full new comparison prose and the audience line free of em and en dashes', () => {
-    // The heading scan above misses body prose: the Audience line carries the
-    // same em-dash style the headings once had, so the scan covers it plus
-    // every non-empty line of the gate and matrix sections.
-    const body = template()
-    const audience = body.split('\n').filter((line) => line.startsWith('Audience:'))
-    expect(audience.length).toBeGreaterThanOrEqual(1)
-    const section = body.slice(body.indexOf('## Comparison Gate'), body.indexOf('## Infrastructure'))
-    const proseLines = section.split('\n').filter((line) => line.trim().length > 0)
-    expect(proseLines.length).toBeGreaterThanOrEqual(4)
-    for (const line of [...audience, ...proseLines]) {
-      expect(line).not.toMatch(/[\u2013\u2014]/)
-    }
-  })
-
-  it('keeps the rewritten HTML comparison prose free of em and en dashes', () => {
-    // Mirrors the markdown scan above for the rewritten HTML prose line
-    // (report.html.template:86 area): the same no-em-en-dash rule applies.
-    const html = htmlTemplate()
-    const start = html.indexOf('Before/After Comparison Matrix')
-    expect(start).toBeGreaterThan(-1)
-    const after = html.slice(start)
-    const nextCard = after.indexOf('<div class="card">', 1)
-    const section = nextCard === -1 ? after : after.slice(0, nextCard)
-    const proseLines = section.split('\n').filter((line) => line.trim().length > 0)
-    expect(proseLines.length).toBeGreaterThanOrEqual(4)
-    for (const line of proseLines) {
-      expect(line).not.toMatch(/[\u2013\u2014]/)
-    }
-    const proseLine = section.split('\n').find((line) => line.includes('One row per page'))
-    expect(proseLine).toBeDefined()
-    expect(proseLine as string).toContain('a comparison cell reads before → after')
-    expect(proseLine as string).not.toMatch(/[\u2013\u2014]/)
+  it('states how to read a comparison cell in the HTML report', () => {
+    const proseLine = htmlTemplate().split('\n').find((line) => line.includes('One row per page'))
+    expect(proseLine).toContain('a comparison cell reads before → after')
   })
 
   it('hyphenates re-audit and top-level compounds where those words appear', () => {

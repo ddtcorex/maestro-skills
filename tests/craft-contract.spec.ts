@@ -48,10 +48,6 @@ describe('maestro-craft contract', () => {
       it('never runs the skills registry CLI unpinned, in any file of the skill', () => {
         for (const file of markdownUnder(skillPath(skill))) expect(readFileSync(file, 'utf8'), file).not.toMatch(UNPINNED)
       })
-
-      it('carries no em or en dash', () => {
-        expect(raw()).not.toMatch(/[\u2013\u2014]/)
-      })
     })
   }
 
