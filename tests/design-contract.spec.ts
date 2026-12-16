@@ -10,7 +10,7 @@ const SKILLS = join(PLUGIN, 'skills')
 const NOTICE = join(PLUGIN, 'THIRD-PARTY-NOTICES.md')
 
 /** Design-area skills that follow the shared description, size and reference contract. */
-export const DESIGN_SKILLS: string[] = ['maestro-design', 'maestro-design-system']
+export const DESIGN_SKILLS: string[] = ['maestro-design', 'maestro-design-system', 'maestro-product-ui']
 
 const read = (path: string): string => readFileSync(path, 'utf8')
 
@@ -105,6 +105,20 @@ describe('design skill contract', () => {
     it('writes DESIGN.md only for a new design or on request', () => {
       const skill = read(join(SKILLS, 'maestro-design-system', 'SKILL.md'))
       expect(skill).toMatch(/Write `DESIGN\.md` only for a new design or on request/)
+    })
+  })
+
+  describe('maestro-product-ui', () => {
+    it('covers each data-view state in its own section', () => {
+      const states = read(join(SKILLS, 'maestro-product-ui', 'references/states.md'))
+      for (const heading of ['Loading', 'Empty', 'Error', 'Partial', 'No permission']) {
+        expect(states, `states.md needs a ${heading} section`).toMatch(new RegExp(`^#{1,6} ${heading}$`, 'm'))
+      }
+    })
+
+    it('points to maestro-design for the mode', () => {
+      const skill = read(join(SKILLS, 'maestro-product-ui', 'SKILL.md'))
+      expect(skill).toMatch(/mode[\s\S]{0,100}`maestro-design`|`maestro-design`[\s\S]{0,100}mode/i)
     })
   })
 
