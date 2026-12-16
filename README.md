@@ -18,7 +18,7 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-govard` | govard-toolbox, govard-magento, govard-laravel, govard-symfony, govard-wordpress, review-in-worktree |
 | `maestro-magento2` | magento2-dev-core, magento2-backend-dev, magento2-frontend-dev, magento2-hyva-dev, magento2-linter, magento2-code-review, magento2-performance-audit, magento2-security-scan |
 | `maestro-dev-standards` | php-dev-core, ts-dev-core, go-dev-core, rust-dev-core |
-| `maestro-design` | maestro-design, diagram-studio |
+| `maestro-design` | maestro-design, maestro-design-system, diagram-studio |
 | `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd, maestro-verify-loop, maestro-project-verifier, maestro-skill-improve |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
 | `maestro-lean` | lean-review |
@@ -58,7 +58,8 @@ Every skill works identically on every listed tool.
 |---|---|---|---|---|---|---|---|
 | Core & Standards | [magento2-dev-core](plugins/maestro-magento2/skills/magento2-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Linting & Auditing | [magento2-linter](plugins/maestro-magento2/skills/magento2-linter/SKILL.md), [magento2-performance-audit](plugins/maestro-magento2/skills/magento2-performance-audit/SKILL.md), [magento2-security-scan](plugins/maestro-magento2/skills/magento2-security-scan/SKILL.md), [magento2-code-review](plugins/maestro-magento2/skills/magento2-code-review/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Frameworks | [magento2-hyva-dev](plugins/maestro-magento2/skills/magento2-hyva-dev/SKILL.md), [magento2-frontend-dev](plugins/maestro-magento2/skills/magento2-frontend-dev/SKILL.md), [magento2-backend-dev](plugins/maestro-magento2/skills/magento2-backend-dev/SKILL.md), [maestro-design](plugins/maestro-design/skills/maestro-design/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Frameworks | [magento2-hyva-dev](plugins/maestro-magento2/skills/magento2-hyva-dev/SKILL.md), [magento2-frontend-dev](plugins/maestro-magento2/skills/magento2-frontend-dev/SKILL.md), [magento2-backend-dev](plugins/maestro-magento2/skills/magento2-backend-dev/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Design | [maestro-design](plugins/maestro-design/skills/maestro-design/SKILL.md), [maestro-design-system](plugins/maestro-design/skills/maestro-design-system/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Toolchains (Govard) | [govard-toolbox](plugins/maestro-govard/skills/govard-toolbox/SKILL.md), [govard-magento](plugins/maestro-govard/skills/govard-magento/SKILL.md), [govard-laravel](plugins/maestro-govard/skills/govard-laravel/SKILL.md), [govard-symfony](plugins/maestro-govard/skills/govard-symfony/SKILL.md), [govard-wordpress](plugins/maestro-govard/skills/govard-wordpress/SKILL.md), [review-in-worktree](plugins/maestro-govard/skills/review-in-worktree/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | PHP Foundation | [php-dev-core](plugins/maestro-dev-standards/skills/php-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | TypeScript Foundation | [ts-dev-core](plugins/maestro-dev-standards/skills/ts-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

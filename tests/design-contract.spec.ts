@@ -10,7 +10,7 @@ const SKILLS = join(PLUGIN, 'skills')
 const NOTICE = join(PLUGIN, 'THIRD-PARTY-NOTICES.md')
 
 /** Design-area skills that follow the shared description, size and reference contract. */
-export const DESIGN_SKILLS: string[] = ['maestro-design']
+export const DESIGN_SKILLS: string[] = ['maestro-design', 'maestro-design-system']
 
 const read = (path: string): string => readFileSync(path, 'utf8')
 
@@ -88,6 +88,23 @@ describe('design skill contract', () => {
     it('new-design.md asks for two or three directions', () => {
       const created = read(join(SKILLS, 'maestro-design', 'references/new-design.md'))
       expect(created).toContain('two or three directions')
+    })
+  })
+
+  describe('maestro-design-system', () => {
+    it('documents a YAML example with the stable core tokens and its alpha date', () => {
+      const reference = read(join(SKILLS, 'maestro-design-system', 'references/design-md-format.md'))
+      const example = reference.match(/```ya?ml\n([\s\S]*?)```/)?.[1] ?? ''
+      for (const key of ['colors', 'typography', 'rounded', 'spacing', 'components']) {
+        expect(example, `YAML example needs ${key}:`).toContain(`${key}:`)
+      }
+      expect(example).toContain('alpha')
+      expect(reference).toContain('2026-12-16')
+    })
+
+    it('writes DESIGN.md only for a new design or on request', () => {
+      const skill = read(join(SKILLS, 'maestro-design-system', 'SKILL.md'))
+      expect(skill).toMatch(/Write `DESIGN\.md` only for a new design or on request/)
     })
   })
 
