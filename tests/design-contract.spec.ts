@@ -10,7 +10,7 @@ const SKILLS = join(PLUGIN, 'skills')
 const NOTICE = join(PLUGIN, 'THIRD-PARTY-NOTICES.md')
 
 /** Design-area skills that follow the shared description, size and reference contract. */
-export const DESIGN_SKILLS: string[] = ['maestro-design', 'maestro-design-system', 'maestro-product-ui']
+export const DESIGN_SKILLS: string[] = ['maestro-design', 'maestro-design-system', 'maestro-product-ui', 'maestro-design-review']
 
 const read = (path: string): string => readFileSync(path, 'utf8')
 
@@ -119,6 +119,35 @@ describe('design skill contract', () => {
     it('points to maestro-design for the mode', () => {
       const skill = read(join(SKILLS, 'maestro-product-ui', 'SKILL.md'))
       expect(skill).toMatch(/mode[\s\S]{0,100}`maestro-design`|`maestro-design`[\s\S]{0,100}mode/i)
+    })
+  })
+
+  describe('maestro-design-review', () => {
+    it('reviews from screenshots at the three widths and does not edit', () => {
+      const skill = read(join(SKILLS, 'maestro-design-review', 'SKILL.md'))
+      for (const token of ['screenshot', '375', '768', '1440', 'does not edit']) {
+        expect(skill, `review skill must say ${token}`).toContain(token)
+      }
+    })
+
+    it('lists the five rubric axes and four severities', () => {
+      const rubric = read(join(SKILLS, 'maestro-design-review', 'references/rubric.md'))
+      for (const axis of ['Hierarchy', 'Consistency', 'Accessibility', 'Responsive', 'Copy']) {
+        expect(rubric, `rubric needs ${axis}`).toContain(axis)
+      }
+      for (const severity of ['Critical', 'Major', 'Minor', 'Nit']) {
+        expect(rubric, `rubric needs severity ${severity}`).toContain(severity)
+      }
+    })
+
+    it('compares extended work with its neighbours in one screenshot', () => {
+      const skill = read(join(SKILLS, 'maestro-design-review', 'SKILL.md'))
+      expect(skill).toMatch(/neighbou?r[^.]*one screenshot|one screenshot[^.]*neighbou?r/i)
+    })
+
+    it('names the element, evidence, effect and fix for each finding', () => {
+      const skill = read(join(SKILLS, 'maestro-design-review', 'SKILL.md'))
+      expect(skill).toMatch(/element[^\n]*evidence[^\n]*effect[^\n]*fix/i)
     })
   })
 
