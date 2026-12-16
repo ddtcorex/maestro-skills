@@ -1,0 +1,126 @@
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { parseFrontmatter } from '../src/frontmatter.ts'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const PLUGIN = join(root, 'plugins/maestro-design')
+const SKILLS = join(PLUGIN, 'skills')
+const NOTICE = join(PLUGIN, 'THIRD-PARTY-NOTICES.md')
+
+/** Design-area skills that follow the shared description, size and reference contract. */
+export const DESIGN_SKILLS: string[] = ['maestro-design']
+
+const read = (path: string): string => readFileSync(path, 'utf8')
+
+function pluginFiles(dir: string): string[] {
+  return readdirSync(dir).sort().flatMap((entry) => {
+    const path = join(dir, entry)
+    return statSync(path).isDirectory() ? pluginFiles(path) : [path]
+  })
+}
+
+function described(name: string): { raw: string; description: string } {
+  const raw = read(join(SKILLS, name, 'SKILL.md'))
+  return { raw, description: parseFrontmatter(raw).metadata.description ?? '' }
+}
+
+describe('design skill contract', () => {
+  for (const name of DESIGN_SKILLS) {
+    describe(name, () => {
+      it('carries a trigger-shaped description under 500 characters', () => {
+        const { description } = described(name)
+        expect(description, 'description must start with Use when').toMatch(/^Use when/)
+        expect(description, 'description must say what it is not for').toContain('Not for')
+        expect(description.length, 'description is too long').toBeLessThanOrEqual(500)
+      })
+
+      it('keeps SKILL.md at or under 1,200 words', () => {
+        const { raw } = described(name)
+        const words = raw.trim().split(/\s+/).length
+        expect(words, `${name}/SKILL.md has ${words} words`).toBeLessThanOrEqual(1200)
+      })
+
+      it('names every reference it holds and holds every reference it names', () => {
+        const { raw } = described(name)
+        const dir = join(SKILLS, name, 'references')
+        const onDisk = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.md')).sort() : []
+        const named = [...new Set([...raw.matchAll(/references\/([\w.-]+\.md)/g)].map(m => m[1]))].sort()
+        for (const file of named) {
+          expect(onDisk, `SKILL.md names references/${file} but the file is missing`).toContain(file)
+        }
+        for (const file of onDisk) {
+          expect(raw, `references/${file} is not named in SKILL.md`).toContain(`references/${file}`)
+        }
+      })
+
+      it('refers to sibling skills by name, never by path', () => {
+        const { raw } = described(name)
+        expect(raw).not.toMatch(/\.\.\/(?:maestro-|diagram-studio)|plugins\//)
+      })
+    })
+  }
+
+  describe('maestro-design modes and scope', () => {
+    it('names the two modes, the three widths and both design records', () => {
+      const content = read(join(SKILLS, 'maestro-design', 'SKILL.md'))
+      for (const token of ['extend', 'new', '375', '768', '1440', 'DESIGN.md', 'MASTER.md']) {
+        expect(content, `maestro-design must name ${token}`).toContain(token)
+      }
+      expect(content, 'a conflicting brief goes back as a question').toMatch(/conflict/i)
+    })
+
+    it('drops the old style and industry tables', () => {
+      for (const file of pluginFiles(PLUGIN)) {
+        expect(read(file), relative(PLUGIN, file)).not.toMatch(/Curated Styles|Industry Rules|Design System Box/)
+      }
+    })
+
+    it('extend.md follows the existing design and lists what is never added', () => {
+      const extend = read(join(SKILLS, 'maestro-design', 'references/extend.md'))
+      expect(extend).toContain('neighbouring')
+      expect(extend).toContain('reuse')
+      expect(extend).toMatch(/^## Never$/m)
+      expect(extend).toContain('MASTER.md')
+    })
+
+    it('new-design.md asks for two or three directions', () => {
+      const created = read(join(SKILLS, 'maestro-design', 'references/new-design.md'))
+      expect(created).toContain('two or three directions')
+    })
+  })
+
+  describe('third-party notices', () => {
+    const SOURCES = [
+      { source: 'pbakaus/impeccable', commit: '637e3ad', licence: 'Apache-2.0' },
+      { source: 'anthropics/skills', commit: 'c82f95b', licence: 'Apache-2.0' },
+      { source: 'google-labs-code/design.md', commit: '326ec86', licence: 'Apache-2.0' },
+      { source: 'emilkowalski/skills', commit: '8660ace', licence: 'MIT' },
+      { source: 'jiji262/claude-design-skill', commit: '36a7ad8', licence: 'MIT' },
+    ]
+
+    it('names all five sources with their commit and licence', () => {
+      const notice = read(NOTICE)
+      for (const { source, commit, licence } of SOURCES) {
+        expect(notice, `notice must name ${source}`).toContain(source)
+        expect(notice, `notice must name ${commit}`).toContain(commit)
+        expect(notice, `notice must name ${licence}`).toContain(licence)
+      }
+    })
+
+    it('keeps upstream source names out of the rest of the plugin', () => {
+      for (const file of pluginFiles(PLUGIN)) {
+        if (file === NOTICE) continue
+        expect(read(file), relative(PLUGIN, file)).not.toMatch(/impeccable|emilkowalski|jiji262/i)
+      }
+    })
+
+    it('ships the Apache-2.0 licence text', () => {
+      const licence = read(join(PLUGIN, 'LICENSE-APACHE-2.0.txt'))
+      expect(licence).toContain('Apache License')
+      expect(licence).toContain('Version 2.0')
+      expect(licence).toContain('END OF TERMS AND CONDITIONS')
+    })
+  })
+})
