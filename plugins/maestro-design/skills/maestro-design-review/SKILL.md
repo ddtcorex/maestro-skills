@@ -1,6 +1,6 @@
 ---
 name: maestro-design-review
-description: Use when reviewing or auditing an existing UI from screenshots or the rendered page without changing code: graded findings on hierarchy, consistency, accessibility, responsive behaviour and copy. Not for building or changing UI (maestro-design), product UI states (maestro-product-ui), non-web artifacts (maestro-design-artifacts), or writing DESIGN.md (maestro-design-system).
+description: Use when reviewing or auditing an existing UI from screenshots or the rendered page without changing code. Gives graded findings on hierarchy, consistency, accessibility, responsive behaviour and copy. Not for building or changing UI (maestro-design), product UI states (maestro-product-ui), non-web artifacts (maestro-design-artifacts), or writing DESIGN.md (maestro-design-system).
 compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: frontend developers and designers

@@ -1,6 +1,6 @@
 ---
 name: maestro-design-artifacts
-description: Use when making non-web design artifacts: slide decks, email templates, posters and print pieces, or clickable HTML prototypes. Builds them in the medium's own format with real content and brand assets. Not for web pages or components (maestro-design), product UI screens (maestro-product-ui), screenshot review (maestro-design-review), or charts and diagrams (diagram-studio).
+description: Use when making non-web design artifacts such as slide decks, email templates, posters and print pieces, or clickable HTML prototypes. Builds them in the medium's own format with real content and brand assets. Not for web pages or components (maestro-design), product UI screens (maestro-product-ui), screenshot review (maestro-design-review), or diagrams (diagram-studio).
 compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: designers and frontend developers
@@ -11,7 +11,7 @@ metadata:
 
 Non-web artifacts carry a point of view and follow the rules of their medium. Slides, email, posters and prototypes each have their own format reference; read the matching one before building.
 
-Charts, graphs, plots and technical diagrams belong to `diagram-studio`, not this skill. Do not hand-draw a chart as decoration; use the project's data or a real diagram.
+Technical diagrams belong to `diagram-studio`. Charts come from real data through a data visualisation skill when one is available. Never draw a chart as decoration.
 
 ## Choose the artifact and format
 

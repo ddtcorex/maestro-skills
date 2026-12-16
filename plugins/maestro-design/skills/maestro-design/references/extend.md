@@ -2,15 +2,6 @@
 
 Extend mode adds a change to a project that already has a look. The target is a change that looks like it was always there.
 
-## What extend means
-
-- Example: one more component on a page of a Magento 2 shop with a custom Hyva theme.
-- Source of the look: the project's rendered pages, theme tokens and neighbouring components.
-- First step: open the target page and similar components; list the colours, type, spacing, radii and states in use.
-- May add: only what the component needs; reuse a component before making one.
-- May not: bring in new fonts, colours, a UI library or another style; restyle what is around it.
-- Done when: it looks like it was always there, next to its neighbours in one screenshot.
-
 ## Workflow
 
 1. **Open the target and its neighbours.** Render the target page at 375, 768 and 1440 px. Find two or three existing components that do a similar job (a card, a notice, an alert, a price block) and read their markup, styles and every state they have: default, hover, focus, active, disabled, error, empty, loading.

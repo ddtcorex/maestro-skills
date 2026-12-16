@@ -36,6 +36,12 @@ describe('design skill contract', () => {
         expect(description.length, 'description is too long').toBeLessThanOrEqual(500)
       })
 
+      it('keeps the header valid for a strict YAML parser', () => {
+        const line = described(name).raw.split('\n').find(l => l.startsWith('description: ')) ?? ''
+        const value = line.slice('description: '.length)
+        if (!/^["']/.test(value)) expect(value, 'an unquoted ": " or " #" breaks strict YAML').not.toMatch(/: | #/)
+      })
+
       it('keeps SKILL.md at or under 1,200 words', () => {
         const { raw } = described(name)
         const words = raw.trim().split(/\s+/).length
@@ -69,6 +75,12 @@ describe('design skill contract', () => {
         expect(content, `maestro-design must name ${token}`).toContain(token)
       }
       expect(content, 'a conflicting brief goes back as a question').toMatch(/conflict/i)
+    })
+
+    it('points Hyva work at Hyva conventions, not Luma ones', () => {
+      const hyva = read(join(SKILLS, 'maestro-design', 'references', 'stack-hyva.md'))
+      expect(hyva).not.toMatch(/mage\/|`ViewModel\/`/)
+      for (const token of ['Hyva/default-csp', 'Hyva/reset', 'tailwind-source.css', 'registerInlineScript']) expect(hyva, token).toContain(token)
     })
 
     it('drops the old style and industry tables', () => {
@@ -163,10 +175,10 @@ describe('design skill contract', () => {
       expect(slides).toContain('16:9')
     })
 
-    it('sends charts and diagrams to diagram-studio', () => {
-      const skill = read(join(SKILLS, 'maestro-design-artifacts', 'SKILL.md'))
-      expect(skill).toContain('diagram-studio')
-      expect(skill).toMatch(/charts?[^\n]{0,120}diagram-studio/i)
+    it('sends diagrams to diagram-studio and keeps charts data-driven', () => {
+      const raw = described('maestro-design-artifacts').raw
+      expect(raw).toMatch(/diagrams belong to `diagram-studio`/)
+      expect(raw).toMatch(/Charts come from real data/)
     })
   })
 

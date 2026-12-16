@@ -1,6 +1,6 @@
 ---
 name: maestro-product-ui
-description: Use when building or changing product UI: dashboards, admin screens, forms, tables, filters, settings, and their loading, empty, error, partial and no-permission states, in any stack. Not for picking the mode or a visual direction (maestro-design), writing DESIGN.md (maestro-design-system), screenshot review (maestro-design-review), or slides and prototypes (maestro-design-artifacts).
+description: Use when building or changing product UI such as dashboards, admin screens, forms, tables, filters, settings, and their loading, empty, error, partial and no-permission states, in any stack. Not for picking the mode or a visual direction (maestro-design), writing DESIGN.md (maestro-design-system), screenshot review (maestro-design-review), or slides and prototypes (maestro-design-artifacts).
 compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: frontend developers and designers

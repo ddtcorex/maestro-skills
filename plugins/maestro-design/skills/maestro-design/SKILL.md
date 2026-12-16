@@ -1,6 +1,6 @@
 ---
 name: maestro-design
-description: Use when building or changing a web UI: a page, site, redesign, or one component in an existing project, in any stack. Sets the mode (extend an existing design or create a new one) and the purpose, builds, then renders and checks the result at 375, 768 and 1440 px. Not for DESIGN.md alone (maestro-design-system), product UI states (maestro-product-ui), screenshot-only review (maestro-design-review), or slides, email, posters and prototypes (maestro-design-artifacts).
+description: Use when building or changing a web UI, such as a page, site, redesign, or one component in an existing project, in any stack. Sets the mode (extend an existing design or create a new one) and the purpose, builds, then renders and checks the result at 375, 768 and 1440 px. Not for DESIGN.md alone (maestro-design-system), product UI states (maestro-product-ui), screenshot-only review (maestro-design-review), or slides, email, posters and prototypes (maestro-design-artifacts).
 compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: frontend developers and designers
@@ -40,7 +40,7 @@ There are two modes, `extend` and `new`. The brief names the mode. When it does 
 Read `references/extend.md` for extend mode or `references/new-design.md` for new mode. These rules outrank taste:
 
 1. The brief wins, then the project's design in extend mode, then our judgement.
-2. No approval step in extend mode: start work. New mode stops only for the owner to choose a direction.
+2. No approval step in extend mode: start work. New mode stops only for the owner to choose a direction. To stop in a session nobody can answer, end the turn with the question and the screenshot paths; the choice arrives as the next message.
 3. A conflict is a question, not a guess. "A fresh look" for one component of an existing project is a conflict; ask before changing the mode or restyling neighbours.
 4. Both modes keep the project's stack and code conventions. A new design for a Hyva shop is still Hyva.
 5. In extend mode a weakness in the existing design is reported, not fixed on the side. The new piece still meets accessibility; when the theme's own colours fail contrast, say so.
@@ -62,7 +62,7 @@ Name what the surface is for before choosing type, colour or layout. State it in
 - Reuse before creating. In extend mode start from the closest existing component and its tokens.
 - Follow the project's conventions. Add no dependency or UI library the project lacks unless the brief allows it.
 - Meet `references/accessibility.md`. Add motion only when it earns its place: `references/motion.md`.
-- Slides, email, posters and prototypes belong to `maestro-design-artifacts`; charts and diagrams to `diagram-studio`.
+- Slides, email, posters and prototypes belong to `maestro-design-artifacts`; diagrams to `diagram-studio`; charts to a data visualisation skill when one is available.
 
 ## 5. Render and look
 

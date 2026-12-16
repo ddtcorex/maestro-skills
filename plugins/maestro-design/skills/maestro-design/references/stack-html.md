@@ -7,12 +7,14 @@ Use when the project has no framework or component library: static HTML pages, s
 - Write semantic HTML first: `header`, `nav`, `main`, `section`, `article`, `aside`, `footer`, one `h1` per page, headings in order, lists for lists, `button` for actions and `a href` for navigation.
 - Define design tokens as custom properties on `:root` (and on a `[data-theme]` or media query for a dark variant) and refer to them everywhere. Do not scatter literal colours, radii or spacing through rules.
 
+The example shows the shape only. Take every value from the chosen direction or the existing page, never from here.
+
 ```css
 :root {
-  --color-bg: #f7f5f2;
-  --color-text: #1a1c1e;
-  --color-accent: #b8422e;
-  --font-body: "Source Sans 3", system-ui, sans-serif;
+  --color-bg: white;
+  --color-text: black;
+  --color-accent: blue;
+  --font-body: system-ui, sans-serif;
   --step-0: 1rem;
   --space-3: 0.75rem;
   --radius: 0.5rem;

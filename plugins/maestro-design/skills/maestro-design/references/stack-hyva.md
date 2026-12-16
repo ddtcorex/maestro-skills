@@ -1,14 +1,17 @@
 # Magento 2 with a Hyva theme
 
-Detect a Hyva theme by `app/design/frontend/<Vendor>/<theme>/theme.xml` with a `Hyva/default` parent, or a Tailwind config in the theme using the Hyva preset. Hyva uses Tailwind and Alpine.js on PHP templates (`.phtml`), not React or Vue.
+Detect a Hyva theme by `app/design/frontend/<Vendor>/<theme>/theme.xml` with the parent `Hyva/default`, `Hyva/default-csp`, `Hyva/reset` or another theme that leads to one of them. Hyva is Tailwind and Alpine.js on PHP templates (`.phtml`). Luma's RequireJS, Knockout and jQuery are not there.
 
 ## Where to work
 
-- Theme files live under `app/design/frontend/<Vendor>/<theme>/`: `templates/` for markup, `layout/` for layout XML, `web/tailwind/` for the Tailwind entry and config, and `ViewModel/` for PHP view logic. Never edit files under `vendor/` or a Magento core module; override in the theme or a custom module.
-- Reuse existing template partials, `x-` / `mage/` helpers, Tailwind utility classes and component classes before writing new ones. Read the theme's Tailwind config and CSS entry for the colour, font, spacing, radius and breakpoint tokens in use, and use only those tokens in extend mode.
-- For PHP logic in templates, prefer a ViewModel to inline blocks. Escape output with `$escaper->escapeHtml(...)`, `escapeHtmlAttr(...)` or `escapeUrl(...)` according to context.
-- Magento layout and blocks stay in layout XML and block classes; do not inject logic into JavaScript that belongs in PHP.
-- Keep Alpine state inside the project's existing patterns (`x-data`, `x-show`, `x-on`, `x-transition`) and CSP constraints. Do not add React, Vue, jQuery plugins or another UI library. Icons are inline SVG or the theme's existing icon helpers, never emoji.
+- Templates and layout live under the module they belong to: `<theme>/<Vendor_Module>/templates/` and `<theme>/<Vendor_Module>/layout/`. Never edit `vendor/` or core; override in the theme or a custom module.
+- Read the tokens before styling. Check the `tailwindcss` major in `web/tailwind/package.json` first: v4 keeps them in `@theme` in `web/tailwind/tailwind-source.css` and in `hyva.config.json`; v2 and v3 keep them in `web/tailwind/tailwind.config.js`. Never edit `web/tailwind/generated/` or the built `web/css/styles.css`.
+- Component classes such as buttons, forms and messages are in `web/tailwind/components/`. Use them before a string of utilities.
+- A utility class no template used before is missing from the built CSS until the theme is rebuilt. If the new piece renders unstyled, rebuild before changing its markup.
+- View logic belongs in a view model in a module, fetched with `$viewModels->require(...)`. Escape output with `$escaper->escapeHtml(...)`, `escapeHtmlAttr(...)` or `escapeUrl(...)`.
+- An Alpine component is an inline `<script>` in the template that renders it, followed by `$hyvaCsp->registerInlineScript()` when the neighbours do so. On a CSP theme copy how the neighbours write `x-data` and handlers: inline expressions that work elsewhere fail there.
+- Add no React, Vue, jQuery or other UI library. Icons come from the theme's icon view models or inline SVG, never emoji.
+- Visible text goes through `__()` so it can be translated, in the language the neighbours use as their source.
 
 ## Extend versus new in Hyva
 
