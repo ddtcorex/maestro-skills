@@ -10,7 +10,7 @@ const SKILLS = join(PLUGIN, 'skills')
 const NOTICE = join(PLUGIN, 'THIRD-PARTY-NOTICES.md')
 
 /** Design-area skills that follow the shared description, size and reference contract. */
-export const DESIGN_SKILLS: string[] = ['maestro-design', 'maestro-design-system', 'maestro-product-ui', 'maestro-design-review']
+export const DESIGN_SKILLS: string[] = ['maestro-design', 'maestro-design-system', 'maestro-product-ui', 'maestro-design-review', 'maestro-design-artifacts']
 
 const read = (path: string): string => readFileSync(path, 'utf8')
 
@@ -148,6 +148,25 @@ describe('design skill contract', () => {
     it('names the element, evidence, effect and fix for each finding', () => {
       const skill = read(join(SKILLS, 'maestro-design-review', 'SKILL.md'))
       expect(skill).toMatch(/element[^\n]*evidence[^\n]*effect[^\n]*fix/i)
+    })
+  })
+
+  describe('maestro-design-artifacts', () => {
+    it('builds email with tables and inline styles', () => {
+      const email = read(join(SKILLS, 'maestro-design-artifacts', 'references/email.md'))
+      expect(email).toContain('table')
+      expect(email).toContain('inline')
+    })
+
+    it('builds slide decks at 16:9', () => {
+      const slides = read(join(SKILLS, 'maestro-design-artifacts', 'references/slides.md'))
+      expect(slides).toContain('16:9')
+    })
+
+    it('sends charts and diagrams to diagram-studio', () => {
+      const skill = read(join(SKILLS, 'maestro-design-artifacts', 'SKILL.md'))
+      expect(skill).toContain('diagram-studio')
+      expect(skill).toMatch(/charts?[^\n]{0,120}diagram-studio/i)
     })
   })
 
