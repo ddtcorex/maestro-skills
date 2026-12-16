@@ -2,8 +2,17 @@
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-16
+
+### Added
+
+- `maestro-design` grows from two skills to six. New: `maestro-design-system` (tokens and design records), `maestro-product-ui` (dashboards, forms, tables, settings), `maestro-design-review` (graded findings without code changes) and `maestro-design-artifacts` (slides, social images, email, print).
+- References for plain HTML, React with Tailwind, and Magento with a Hyva theme. Adapted sources are credited in `plugins/maestro-design/THIRD-PARTY-NOTICES.md`, with the Apache 2.0 text beside it.
+
 ### Changed
 
+- The `maestro-design` skill works in one of two modes. Extend follows the design a project already has; new proposes two or three directions and waits for a choice. The fixed style and industry tables are gone.
+- A contract test keeps design skill headers valid for strict YAML parsers.
 - The tests no longer forbid em and en dashes. Punctuation follows the text around it.
 
 ## [6.1.0] - 2026-12-12
