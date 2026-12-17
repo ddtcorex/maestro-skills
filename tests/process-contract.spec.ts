@@ -197,4 +197,22 @@ describe('maestro-process contract', () => {
     expect(raw).toMatch(/decisions, not code/i)
     expect(raw).toMatch(/proportion/i)
   })
+
+  it('superpowers 7.1 lessons: plan files without line numbers, execute closes the loop on its own record', () => {
+    const plan = readFileSync(skillPath('maestro-plan', 'SKILL.md'), 'utf8')
+    const exec = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    // Line ranges go stale as soon as an earlier task edits the file.
+    expect(plan).not.toMatch(/line ranges/i)
+    expect(plan).toMatch(/never by line number/i)
+    // The plan's own closing checks and Review focus run before the final review, not instead of it.
+    expect(exec).toMatch(/Review focus/)
+    // The reviewer reads the rulings where they live: full commit messages.
+    expect(exec).toMatch(/full commit messages/i)
+    // Rulings and deferred minors survive the session in the pull request body.
+    expect(exec).toMatch(/pull request body/i)
+    expect(exec).not.toMatch(/Minor findings go to the final message and nowhere else/)
+    // A tail alone hides a failure printed earlier: keep the exit status and the log path.
+    expect(exec).toMatch(/exit status/i)
+  })
 })
+

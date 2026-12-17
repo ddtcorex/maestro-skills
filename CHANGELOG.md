@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The `maestro-process` bootstrap routes a design question to `maestro-brainstorming`, not only a feature request or a behaviour change.
+- `maestro-plan` names a task's files by path and function, never by line number: an earlier task's edit moves the lines.
+- `maestro-execute` runs the plan's closing checks and walks its Review focus before the final review, has the reviewer read full commit messages where the rulings live, records the exit status and log path of long test runs, and copies rulings and deferred minors into the pull request body.
+
 ## [6.2.0] - 2026-12-16
 
 ### Added
