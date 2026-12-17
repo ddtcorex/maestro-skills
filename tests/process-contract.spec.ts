@@ -97,6 +97,16 @@ describe('maestro-process contract', () => {
     expect(Buffer.byteLength(ctx, 'utf8')).toBeLessThan(4000)
   })
 
+  it('bootstrap routes design questions to brainstorming', () => {
+    const out = execFileSync('bash', [join(PLUGIN, 'hooks', 'session-start')], { encoding: 'utf8' })
+    const parsed = JSON.parse(out) as { hookSpecificOutput: { additionalContext: string } }
+    const ctx = parsed.hookSpecificOutput.additionalContext
+    const line = ctx.split('\n').find((l) => l.includes('design question'))
+    expect(line).toBeDefined()
+    expect(line).toContain('maestro-brainstorming')
+    expect(Buffer.byteLength(ctx, 'utf8')).toBeLessThan(4000)
+  })
+
   it('carries the MIT notice and the exact upstream ref it was forked from', () => {
     const notice = readFileSync(join(PLUGIN, 'THIRD-PARTY-NOTICES.md'), 'utf8')
     expect(notice).toMatch(/obra\/superpowers/)
