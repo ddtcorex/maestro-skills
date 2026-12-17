@@ -32,7 +32,7 @@ After two fixes that share one premise fail the same gate, write the premise in 
 
 A step that is blocked (a branch you may not create, a commit or a command that needs an approval nobody can give) does not end the run. Do everything the block leaves open, keep the work in the tree without committing, and say in the final message which step was blocked and the exact command that unblocks it.
 
-Keep output small: send long test output to a file and read its tail. Bookkeeping rides along with work, never in a call of its own. Narrate at most one short line between tool calls.
+Keep output small: send long test output to a file and read its tail, but record the exit status and the log path, since a failure printed early never reaches the tail. Bookkeeping rides along with work, never in a call of its own. Narrate at most one short line between tool calls.
 
 ## Stops
 
@@ -40,14 +40,16 @@ Do not pause to ask "should I continue" between tasks. Stop and ask only for: an
 
 ## Final review
 
-Once, after the last task: one fresh-context review of the whole branch against the design and the plan, from a subagent on the most capable model when a subagent tool exists, otherwise a separate self-review that you say is weaker.
-Every finding must carry the command and its output, and must be rerun before it is kept. State the user visible intent the finding breaks. Leave out anything you did not run.
+Before it, run the plan's own closing checks and walk its Review focus lines: each one names the test that pins it, and that test must have run.
 
-Grade each finding by what a person using the software gets if it ships, not by whether the design mentions the input. Critical and Important findings get one fix pass: a test that reproduces the finding, seen failing, then the fix, then the whole suite green. Minor findings go to the final message and nowhere else. There is no second review.
+Once, after the last task: one fresh-context review of the whole branch against the design and the plan, from a subagent on the most capable model when a subagent tool exists, otherwise a separate self-review that you say is weaker.
+Give the reviewer the range and have it read the full commit messages (`git log --format=%B <base>..HEAD`), because the rulings live there. Every finding must carry the command and its output, and must be rerun before it is kept. State the user visible intent the finding breaks. Leave out anything you did not run.
+
+Grade each finding by what a person using the software gets if it ships, not by whether the design mentions the input. Critical and Important findings get one fix pass: a test that reproduces the finding, seen failing, then the fix, then the whole suite green. Minor findings are not fixed: they go to the final message and, when a pull request is opened, into its body. There is no second review.
 
 ## Finish
 
-The final message lists every ruling you made and every deferred minor, says what was verified and what was not, and stops. Push and open a pull request only when asked, naming the repository explicitly. Never merge.
+The final message lists every ruling you made and every deferred minor, says what was verified and what was not, and stops. Push and open a pull request only when asked, naming the repository explicitly; the pull request body carries the same rulings and deferred minors, so they outlive this session. Never merge.
 
 ## Rationalizations
 

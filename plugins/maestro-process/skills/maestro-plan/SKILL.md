@@ -28,7 +28,7 @@ A task is the smallest unit that has its own test cycle and ends in one commit. 
 
 Each task lists:
 
-- **Files:** created, modified (with line ranges), tested.
+- **Files:** created, modified, tested, each by path and, inside a file, by function or section, never by line number: an earlier task's edit moves the lines.
 - **Interfaces:** what it consumes from earlier tasks and what later tasks rely on, as exact names and types. An implementer sees only their task, so this block is how they learn the neighbours' names.
 - **Steps**, each one action with a checkable result: write the failing test, run it and see it fail, implement, run it and see it pass, commit.
 
