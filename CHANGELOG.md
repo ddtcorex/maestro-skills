@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-17
+
 ### Changed
 
 - The `maestro-process` bootstrap routes a design question to `maestro-brainstorming`, not only a feature request or a behaviour change.
