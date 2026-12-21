@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { DEFAULT_TIERS } from './rules.js'
 import { defaultProtectedPaths, guardConfigPaths } from './paths.js'
 import { TIERS, type Tier } from './tiers.js'
@@ -426,6 +427,43 @@ export function projectConfigTracked(cwd: string): boolean {
   }
 }
 
+/**
+ * Per-surface defaults. Each adapter adds its own credential file to the
+ * protected paths and its host's hook configuration plus the engine's own
+ * files to the tamper paths.
+ */
+function surfaceDefaults(surface: string, env: NodeJS.ProcessEnv): Partial<GuardConfigV2> {
+  const home = homedir()
+  const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const protectedPaths = [...DEFAULT_CONFIG.protectedPaths]
+  const guardPaths = [...guardConfigPaths(undefined, env), userConfigPath(env), pluginRoot]
+  if (surface === 'claude' || surface === 'claude-go') {
+    protectedPaths.push(
+      join(home, '.claude', '.credentials.json'),
+      join(home, '.claude-go', '.credentials.json'),
+      join(home, '.claude-go', 'settings.json'),
+    )
+    for (const profile of ['.claude', '.claude-go']) {
+      const dir = join(home, profile)
+      guardPaths.push(
+        join(dir, 'settings.json'),
+        join(dir, 'settings.local.json'),
+        join(dir, 'plugins'),
+      )
+    }
+  }
+  if (surface === 'opencode') {
+    protectedPaths.push(join(home, '.local', 'share', 'opencode', 'auth.json'))
+    const configDir = join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode')
+    guardPaths.push(
+      join(configDir, 'opencode.jsonc'),
+      join(configDir, 'opencode.json'),
+      join(configDir, 'node_modules', '@ddtcorex', 'maestro-skills'),
+    )
+  }
+  return { protectedPaths, guardPaths }
+}
+
 export interface LoadGuardConfigOptions {
   cwd?: string
   env?: NodeJS.ProcessEnv
@@ -463,6 +501,11 @@ export async function loadGuardConfig(options: LoadGuardConfigOptions = {}): Pro
       }
     }
   }
-  const resolved = resolveGuardConfig({ surface: options.surface, user, project })
+  const resolved = resolveGuardConfig({
+    base: options.surface ? surfaceDefaults(options.surface, env) : undefined,
+    surface: options.surface,
+    user,
+    project,
+  })
   return { ...resolved, problems: [...problems, ...resolved.problems] }
 }
