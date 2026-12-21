@@ -92,6 +92,18 @@
       },
       "homepage": "https://github.com/ddtcorex/maestro-skills",
       "category": "development"
+    },
+    {
+      "name": "maestro-guard",
+      "source": "./plugins/maestro-guard",
+      "description": "One shared tool guard policy and engine for DSH, Claude Code, claude-go and OpenCode, plus the public-word blacklist scan and the guard-setup skill.",
+      "version": "6.3.0",
+      "author": {
+        "name": "DDTCoreX",
+        "email": "kaido4492@gmail.com"
+      },
+      "homepage": "https://github.com/ddtcorex/maestro-skills",
+      "category": "development"
     }
   ]
 }

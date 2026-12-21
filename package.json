@@ -8,7 +8,8 @@
     "url": "git+https://github.com/ddtcorex/maestro-skills.git"
   },
   "engines": {
-    "node": "^22.19.0 || >=24.0.0"
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.3.0-0 <0.4.0-0"
   },
   "packageManager": "pnpm@11.7.0",
   "dsh": {
@@ -32,7 +33,15 @@
       "types": "./lib/opencode.d.ts",
       "default": "./lib/opencode.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./guard": {
+      "types": "./plugins/maestro-guard/dist/index.d.mts",
+      "default": "./plugins/maestro-guard/dist/index.mjs"
+    },
+    "./dsh": {
+      "types": "./plugins/maestro-guard/dist/dsh.d.mts",
+      "default": "./plugins/maestro-guard/dist/dsh.mjs"
+    }
   },
   "files": [
     "lib",
@@ -42,15 +51,17 @@
     "cordis.patch.yml"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-guard.mjs",
     "prepare": "tsc",
-    "verify": "tsc --noEmit",
+    "verify": "tsc --noEmit && tsc -p plugins/maestro-guard/tsconfig.json --noEmit",
+    "check:guard-dist": "node scripts/build-guard.mjs --check",
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/cordis": "~4.2.0",
     "@opencode/plugin": "^2.5.1",
-    "@opencode/schema": "^2.5.1"
+    "@opencode/schema": "^2.5.1",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-0 <0.4.0-0"
   },
   "peerDependenciesMeta": {
     "@opencode/plugin": {
@@ -61,11 +72,15 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/cordis": "4.2.1",
     "@opencode/plugin": "2.5.1",
     "@opencode/schema": "2.5.1",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4"
+  },
+  "bin": {
+    "maestro-guard": "./plugins/maestro-guard/dist/cli.mjs"
   }
 }

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- `maestro-guard`, a new area plugin holding the shared tool guard policy and engine (parser, classifier, tier decisions, config resolver, journal) compiled to committed ESM under `plugins/maestro-guard/dist/`.
+- The `maestro-guard` CLI with `show`, `check`, `migrate` and `blacklist`, and the `guard-setup` skill for user and project policy files.
+- A Claude Code `PreToolUse` hook for every guarded tool name, an OpenCode `permission.hook('evaluate')` for shell calls, and the DSH guard row, tools and channel served from the package's `./dsh` export.
+- The public-word blacklist scanner with its patterns in the user guard config `blacklist` and a markdown patterns-file fallback.
+
+### Changed
+
+- The engine moves out of `dsh-maestro-core` into the `maestro-guard` plugin, with one shared policy (`~/.config/maestro/guard.json` and project `.maestro/guard.json`, tighten-only) and one shared journal (`$XDG_STATE_HOME/maestro/guard/journal.jsonl`) carrying the surface that made each decision.
+- Short-lived hook processes append synchronously with no counters and no rotation; the DSH host keeps counters and rotation, serialized through a lock file.
+- The DSH self-kill guard moves in from `dsh-maestro-core`: the DSH row also denies shell commands that would kill or restart the running `dsh web` process (the model uses `dsh_web_restart`), sharing the guard parser, the kill switch and its tests. `dsh-maestro-core` keeps no copy of the shell parser.
+
 ## [6.3.0] - 2026-12-17
 
 ### Changed

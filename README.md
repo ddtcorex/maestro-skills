@@ -22,8 +22,11 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd, maestro-verify-loop, maestro-project-verifier, maestro-skill-improve |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
 | `maestro-lean` | lean-review |
+| `maestro-guard` | guard-setup |
 
-`maestro-process` and `maestro-lean` are the areas with hooks. `maestro-process` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 1400 characters) that names the seven skills and when each applies. `maestro-lean` runs `hooks/session-start` on `SessionStart` (`startup`, `resume`, `clear`, `compact`) and `hooks/subagent-start` in every subagent: the session gets `rules.md` (about 2900 characters) and then a codebase map built from `git ls-files` (at most 2000 characters, dropped when `node` is missing or the directory is not a git work tree), and the subagent gets the rules only. On OpenCode the same rules and map arrive from the plugin's session `context` hook as one system part per request, and only when the `maestro-lean` area is loaded. Claude Code and OpenCode add that text to the session context; DSH does not run plugin hooks, so on DSH the rules arrive only when the host links `rules.md` into the user-global instruction chain at `~/.agents/AGENTS.md`.
+`maestro-process`, `maestro-lean` and `maestro-guard` are the areas with hooks. `maestro-process` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 1400 characters) that names the seven skills and when each applies. `maestro-lean` runs `hooks/session-start` on `SessionStart` (`startup`, `resume`, `clear`, `compact`) and `hooks/subagent-start` in every subagent: the session gets `rules.md` (about 2900 characters) and then a codebase map built from `git ls-files` (at most 2000 characters, dropped when `node` is missing or the directory is not a git work tree), and the subagent gets the rules only. On OpenCode the same rules and map arrive from the plugin's session `context` hook as one system part per request, and only when the `maestro-lean` area is loaded. Claude Code and OpenCode add that text to the session context; DSH does not run plugin hooks, so on DSH the rules arrive only when the host links `rules.md` into the user-global instruction chain at `~/.agents/AGENTS.md`.
+
+`maestro-guard` carries the shared tool guard policy and engine, compiled to committed ESM under `plugins/maestro-guard/dist/`. It runs a Claude Code `PreToolUse` hook for every guarded tool, an OpenCode `permission.hook('evaluate')` for shell calls, and serves the DSH row, its tools and a `maestro-guard` CLI (`show`, `check`, `migrate`, `blacklist`) from the npm package. The DSH row also registers the DSH-only self-kill guard, which denies shell commands that would kill or restart the running `dsh web` process and points to `dsh_web_restart`.
 
 
 ```
@@ -40,13 +43,14 @@ maestro-skills/
 ├── .claude-plugin/marketplace.json  # Claude Code marketplace: one entry per area plugin
 ├── .agents/plugins/marketplace.json # Codex marketplace: one entry per area plugin
 ├── src/areas.ts                     # The area to skills map that tests and the provider read
-│
 └── plugins/<area>/                  # one plugin per area (see the table above)
     ├── .claude-plugin/plugin.json
     ├── .codex-plugin/plugin.json
     ├── .antigravity-plugin/plugin.json
     └── skills/<name>/SKILL.md
 ```
+
+`plugins/maestro-guard/` also holds application code: `src/` (engine, CLI, Claude hook, DSH row), `dist/` (committed `.mjs` and `.d.mts`, rebuilt by `node scripts/build-guard.mjs`), `hooks/hooks.json`, and `HISTORY.md`.
 
 ---
 
@@ -66,6 +70,7 @@ Every skill works identically on every listed tool.
 | Go Foundation | [go-dev-core](plugins/maestro-dev-standards/skills/go-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Rust Foundation | [rust-dev-core](plugins/maestro-dev-standards/skills/rust-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Diagrams | [diagram-studio](plugins/maestro-design/skills/diagram-studio/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Guard | [guard-setup](plugins/maestro-guard/skills/guard-setup/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ---
 
@@ -79,7 +84,7 @@ One command is a complete install. The plugin serves every area by default; set 
 dsh plugin --profile web add github:ddtcorex/maestro-skills
 ```
 
-Then restart `dsh web`. No install.sh needed.
+Then restart `dsh web`. No install.sh needed. The package also serves the DSH tool guard row through its `./dsh` export; installing it as a profile dependency with `pnpm add` (not `dsh plugin add`) and adding the `dsh-maestro-guard` row to the profile patch turns the guard on without mounting the skills provider as a bundle.
 
 **The agent preset is a separate, explicit step.** Skills and presets are two different
 mechanisms: the plugin registers a skill provider, but a preset is an
@@ -159,7 +164,7 @@ Updates: `codex plugin marketplace upgrade ddtcorex`.
 agy plugin install https://github.com/ddtcorex/maestro-skills/tree/master/plugins/maestro-magento2
 # one line per area you want, swapping the last path segment for the area's
 # name: maestro-govard, maestro-magento2, maestro-dev-standards,
-# maestro-design, maestro-process, maestro-craft (see the table above)
+# maestro-design, maestro-process, maestro-craft, maestro-guard (see the table above)
 ```
 
 > No self-hosted marketplace here: agy's `marketplace.json` format requires
@@ -192,7 +197,7 @@ opencode plugin add @ddtcorex/maestro-skills@<exact-version>
 }
 ```
 
-The plugin registers the same `SKILL.md` files the DSH provider serves. Its `./server` export is the OpenCode loader entry and `./opencode` is the same implementation named for direct use. It never copies skill text into a second tree. Omit `areas` to load every area. GitHub Copilot still uses loose skill files:
+The plugin registers the same `SKILL.md` files the DSH provider serves. Its `./server` export is the OpenCode loader entry and `./opencode` is the same implementation named for direct use. It never copies skill text into a second tree. The same plugin registers the OpenCode permission evaluate hook for shell calls, backed by the shared guard policy. Omit `areas` to load every area. GitHub Copilot still uses loose skill files:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/install.sh | bash
