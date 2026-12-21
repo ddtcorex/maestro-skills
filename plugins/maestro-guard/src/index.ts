@@ -1,0 +1,7 @@
+export { classify, RULE_IDS, DEFAULT_TIERS } from './rules.js'
+export type { Verdict, ClassifyContext } from './rules.js'
+export { decide, renderReason } from './decide.js'
+export { redact } from './redact.js'
+export { Journal } from './journal.js'
+export type { JournalEntry } from './journal.js'
+export type { Tier } from './tiers.js'

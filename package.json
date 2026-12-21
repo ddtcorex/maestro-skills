@@ -42,9 +42,10 @@
     "cordis.patch.yml"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-guard.mjs",
     "prepare": "tsc",
-    "verify": "tsc --noEmit",
+    "verify": "tsc --noEmit && tsc -p plugins/maestro-guard/tsconfig.json --noEmit",
+    "check:guard-dist": "node scripts/build-guard.mjs --check",
     "test": "vitest run"
   },
   "peerDependencies": {
