@@ -3,12 +3,13 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadGuardConfig, userConfigPath } from './config.js'
 import { classify } from './rules.js'
 import { decide, renderReason } from './decide.js'
 import { redact } from './redact.js'
+import { cleanPatterns, parsePatternsMarkdown, scanBlacklist, suggestFromHistory } from './blacklist.js'
 import { TIERS, type Tier } from './tiers.js'
 
 export interface CliOptions {
@@ -190,10 +191,75 @@ export async function runCli(args: string[], opts: CliOptions = {}): Promise<Cli
     return { code: 0, stdout: `wrote ${outPath}\n`, stderr: '' }
   }
 
+  if (command === 'blacklist') {
+    const configArg = flagValue(rest, '--config')
+    if (!configArg) {
+      return { code: 1, stdout: '', stderr: 'usage: maestro-guard blacklist --config <file> [--staged] [--suggest] [--patterns-file <file>]\n' }
+    }
+    const configPath = resolve(cwd, configArg)
+    let rawConfig: unknown
+    try {
+      rawConfig = JSON.parse(await readFile(configPath, 'utf8'))
+    } catch (e) {
+      return { code: 1, stdout: '', stderr: `maestro-guard blacklist: cannot read config ${configPath}: ${(e as Error).message}\n` }
+    }
+    const config = isPlainObject(rawConfig) ? rawConfig : {}
+    const roots = Array.isArray(config.roots) ? config.roots.filter((r): r is string => typeof r === 'string') : []
+    const allowlist = Array.isArray(config.allowlist)
+      ? (config.allowlist as Array<{ file: string; pat: string }>)
+      : undefined
+    const excludes = {
+      dirs: Array.isArray(config.excludeDirs) ? config.excludeDirs.filter((x): x is string => typeof x === 'string') : undefined,
+      files: Array.isArray(config.excludeFiles) ? config.excludeFiles.filter((x): x is string => typeof x === 'string') : undefined,
+    }
+    const secretPatterns = Array.isArray(config.secretPatterns)
+      ? config.secretPatterns.filter((x): x is string => typeof x === 'string')
+      : undefined
+    const userRes = await loadGuardConfig({ cwd, env })
+    let patterns = cleanPatterns(userRes.config.blacklist?.patterns ?? [])
+    let patternSource = 'the user guard config (blacklist.patterns)'
+    if (patterns.length === 0) {
+      const pf = flagValue(rest, '--patterns-file')
+        ?? (typeof config.patternsFile === 'string' ? config.patternsFile : undefined)
+      if (pf) {
+        const pfPath = resolve(cwd, pf)
+        try {
+          patterns = parsePatternsMarkdown(await readFile(pfPath, 'utf8'))
+          patternSource = pfPath
+        } catch (e) {
+          return { code: 1, stdout: '', stderr: `maestro-guard blacklist: cannot read patterns file ${pfPath}: ${(e as Error).message}\n` }
+        }
+      }
+    }
+    const stagedOnly = rest.includes('--staged')
+    const suggest = !stagedOnly && (rest.includes('--suggest') || rest.includes('--fix'))
+    const result = scanBlacklist({ roots, patterns, allowlist, excludes, stagedOnly, secretPatterns, cwd })
+    const lines: string[] = [`[blacklist] ${patterns.length} patterns loaded from ${patternSource}`]
+    if (result.hits.length > 0) {
+      lines.push('', `[blacklist] ❌ ${result.hits.length} file(s) hit the blacklist${stagedOnly ? ' (staged)' : ''}:`)
+      for (const h of result.hits) {
+        lines.push(`  ${h.file}:${h.line}  pat=\`${h.pattern}\`  ...${h.snippet}...`)
+      }
+      lines.push('', 'Fix: replace with placeholder (see docs/PUBLIC_WORD_BLACKLIST.md tables) and re-run.')
+    } else {
+      lines.push(`[blacklist] ✅ 0 hits — ${stagedOnly ? 'staged files clean' : 'public repos clean (HEAD)'}.`)
+    }
+    if (suggest) {
+      const suspects = suggestFromHistory(roots, cwd, patterns)
+      if (suspects.length > 0) {
+        lines.push('', '[suggest] Recent history suspects (90d log):')
+        for (const [slug, count] of suspects) lines.push(`  ${slug}  (${count}x)`)
+      } else {
+        lines.push('', '[suggest] No new suspects from recent history (beyond existing blacklist).')
+      }
+    }
+    return { code: result.hits.length > 0 ? 1 : 0, stdout: lines.join('\n') + '\n', stderr: '' }
+  }
+
   return {
     code: 1,
     stdout: '',
-    stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | migrate [--from <settings.json>] [--force]>\n',
+    stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | migrate [--from <settings.json>] [--force] | blacklist --config <file> [--staged] [--suggest] [--patterns-file <file>]>\n',
   }
 }
 
