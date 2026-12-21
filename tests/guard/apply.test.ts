@@ -47,23 +47,29 @@ interface FakeCtx {
 
 /** The smallest ctx `apply()` needs: a tool registry, `get`, `on` and `effect`. */
 function fakeCtx(approval?: unknown) {
-  const listeners = new Map<string, (...args: any[]) => unknown>()
+  const listeners = new Map<string, Array<(...args: any[]) => unknown>>()
   const tools: any[] = []
   const labels: string[] = []
   const ctx: FakeCtx = {
     tools: { register: (def: unknown) => { tools.push(def); return () => {} } },
     get: (name: string) => (name === 'approval' ? approval : undefined),
-    on: (event, handler) => { listeners.set(event, handler); return () => listeners.delete(event) },
+    on: (event, handler) => {
+      const list = listeners.get(event) ?? []
+      list.push(handler)
+      listeners.set(event, list)
+      return () => { const i = list.indexOf(handler); if (i >= 0) list.splice(i, 1) }
+    },
     effect: (fn, label) => { labels.push(label ?? ''); const d = fn(); return typeof d === 'function' ? (d as () => void) : () => {} },
   }
   return { ctx, listeners, tools, labels }
 }
 
-/** Run the real `apply()` and hand back the registered pre-execute handler. */
+/** Run the real `apply()` and hand back the registered pre-execute handlers. */
 async function applied(approval?: unknown) {
   const fake = fakeCtx(approval)
   await (guardPlugin as any).apply(fake.ctx)
-  return { ...fake, handler: fake.listeners.get('tools/pre-execute')! }
+  const handlers = fake.listeners.get('tools/pre-execute') ?? []
+  return { ...fake, handlers, handler: handlers[0]! }
 }
 
 const next = async () => ({ kind: 'allow' as const })
@@ -101,6 +107,28 @@ describe('apply() wiring', () => {
     const { listeners, handler } = await applied({ request: async () => 'allowed-once' })
     expect(typeof handler).toBe('function')
     expect([...listeners.keys()]).toEqual(['tools/pre-execute'])
+  })
+
+  it('registers the DSH self-kill guard as the second pre-execute handler', async () => {
+    const { handlers } = await applied({ request: async () => 'allowed-once' })
+    expect(handlers).toHaveLength(2)
+    const selfKill = handlers[1]!
+    const denied: any = await selfKill({ name: 'bash', args: { command: 'systemctl --user restart dsh-web' } }, next)
+    expect(denied.kind).toBe('deny')
+    expect(String(denied.reason)).toContain('dsh_web_restart')
+    expect(await selfKill({ name: 'bash', args: { command: 'ls -la' } }, next)).toEqual({ kind: 'allow' })
+  })
+
+  it('lets the self-kill guard pass under MAESTRO_GUARD_DISABLED=1', async () => {
+    const prev = process.env.MAESTRO_GUARD_DISABLED
+    process.env.MAESTRO_GUARD_DISABLED = '1'
+    try {
+      const { handlers } = await applied({ request: async () => 'allowed-once' })
+      expect(await handlers[1]!({ name: 'bash', args: { command: 'systemctl --user restart dsh-web' } }, next)).toEqual({ kind: 'allow' })
+    } finally {
+      if (prev === undefined) delete process.env.MAESTRO_GUARD_DISABLED
+      else process.env.MAESTRO_GUARD_DISABLED = prev
+    }
   })
 
   it('registers the three read-only tools and their reversible effects', async () => {

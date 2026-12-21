@@ -8,6 +8,7 @@ import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, type GuardConfigV2 } fr
 import { apply as applyFullScan } from './full-scan-tool.js'
 import { applyStatusTools } from './status-tool.js'
 import type { GuardToolExecution, GuardPreToolDecision } from './augment.js'
+import { makePreExecuteGuard } from './self-kill-guard.js'
 
 /** DSH row id and channel declared by the profile patch. */
 export const GUARD_ROW_ID = 'dsh-maestro-guard'
@@ -211,6 +212,12 @@ export default {
       (await loadGuardConfig({ cwd: cwd ?? process.cwd(), surface: DSH_SURFACE })).config
     const handler = createGuardHandler({ journal, readConfig, branchOf, requestApproval, surface: DSH_SURFACE })
     ctx.effect(() => ctx.on('tools/pre-execute', handler as any))
+    // DSH-only self-kill guard: deny shell commands that would kill or restart
+    // the dsh web process this session runs inside; the model uses
+    // dsh_web_restart instead. It shares the guard parser and its kill switch.
+    const selfKill = makePreExecuteGuard()
+    ctx.effect(() => ctx.on('tools/pre-execute', (async (exec: any, next: () => Promise<any>) =>
+      guardDisabled() ? next() : selfKill(exec, next)) as any))
     // Allow counters are in-memory; one aggregate line per interval keeps them
     // off the decision path. The effect disposes the timer on unload, and a
     // journal disabled by config starts no timer at all (`startFlush` is a no-op).

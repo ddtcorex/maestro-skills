@@ -13,6 +13,7 @@
 
 - The engine moves out of `dsh-maestro-core` into the `maestro-guard` plugin, with one shared policy (`~/.config/maestro/guard.json` and project `.maestro/guard.json`, tighten-only) and one shared journal (`$XDG_STATE_HOME/maestro/guard/journal.jsonl`) carrying the surface that made each decision.
 - Short-lived hook processes append synchronously with no counters and no rotation; the DSH host keeps counters and rotation, serialized through a lock file.
+- The DSH self-kill guard moves in from `dsh-maestro-core`: the DSH row also denies shell commands that would kill or restart the running `dsh web` process (the model uses `dsh_web_restart`), sharing the guard parser, the kill switch and its tests. `dsh-maestro-core` keeps no copy of the shell parser.
 
 ## [6.3.0] - 2026-12-17
 
