@@ -5,3 +5,12 @@ export { redact } from './redact.js'
 export { Journal } from './journal.js'
 export type { JournalEntry } from './journal.js'
 export type { Tier } from './tiers.js'
+export {
+  DEFAULT_CONFIG,
+  loadGuardConfig,
+  projectConfigPath,
+  projectConfigTracked,
+  resolveGuardConfig,
+  userConfigPath,
+} from './config.js'
+export type { ConfigSource, GuardBlacklistConfig, GuardConfigV2, GuardResolution } from './config.js'

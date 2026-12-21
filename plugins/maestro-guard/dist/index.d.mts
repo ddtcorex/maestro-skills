@@ -5,3 +5,5 @@ export { redact } from './redact.mjs';
 export { Journal } from './journal.mjs';
 export type { JournalEntry } from './journal.mjs';
 export type { Tier } from './tiers.mjs';
+export { DEFAULT_CONFIG, loadGuardConfig, projectConfigPath, projectConfigTracked, resolveGuardConfig, userConfigPath, } from './config.mjs';
+export type { ConfigSource, GuardBlacklistConfig, GuardConfigV2, GuardResolution } from './config.mjs';
