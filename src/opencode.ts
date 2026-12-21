@@ -12,6 +12,7 @@ import {
   Journal,
   classify,
   decide,
+  guardDisabled,
   journalDir,
   loadGuardConfig,
   redact,
@@ -67,6 +68,7 @@ export async function evaluatePermission(
 ): Promise<void> {
   const env = opts.env ?? process.env
   const cwd = opts.cwd ?? process.cwd()
+  if (guardDisabled(env)) return
   if (input.action !== 'shell' || input.effect === 'deny') return
   try {
     const resolution = await loadGuardConfig({ cwd, env, surface: 'opencode' })

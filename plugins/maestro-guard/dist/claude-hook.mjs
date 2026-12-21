@@ -6,7 +6,7 @@ import { classify } from './rules.mjs';
 import { decide, renderReason } from './decide.mjs';
 import { redact } from './redact.mjs';
 import { Journal, journalDir } from './journal.mjs';
-import { loadGuardConfig } from './config.mjs';
+import { guardDisabled, loadGuardConfig } from './config.mjs';
 /** Every tool name the classifier maps; the PreToolUse matcher quotes this list. */
 export const CLAUDE_TOOLS = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep'];
 function hookDecision(decision, reason) {
@@ -61,6 +61,8 @@ function branchOf(dir) {
 export async function runClaudeHook(raw, opts = {}) {
     const env = opts.env ?? process.env;
     const surface = surfaceFor(env);
+    if (guardDisabled(env))
+        return '';
     try {
         let payload;
         try {

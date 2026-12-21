@@ -388,6 +388,11 @@ function expandHome(p: string): string {
   return p
 }
 
+/** Kill switch for tests and e2e control runs: `MAESTRO_GUARD_DISABLED=1`. */
+export function guardDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.MAESTRO_GUARD_DISABLED === '1' || env.MAESTRO_GUARD_DISABLED === 'true'
+}
+
 /** User policy path: `MAESTRO_GUARD_USER_CONFIG`, else `$XDG_CONFIG_HOME/maestro/guard.json`. */
 export function userConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.MAESTRO_GUARD_USER_CONFIG

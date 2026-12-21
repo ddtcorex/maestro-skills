@@ -5,7 +5,7 @@ export { redact } from './redact.mjs';
 export { Journal, journalDir, journalLockPath, journalPath } from './journal.mjs';
 export type { JournalConfig, JournalEntry, JournalOptions } from './journal.mjs';
 export type { Tier } from './tiers.mjs';
-export { DEFAULT_CONFIG, loadGuardConfig, projectConfigPath, projectConfigTracked, resolveGuardConfig, userConfigPath, } from './config.mjs';
+export { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, projectConfigPath, projectConfigTracked, resolveGuardConfig, userConfigPath, } from './config.mjs';
 export type { ConfigSource, GuardBlacklistConfig, GuardConfigV2, GuardResolution } from './config.mjs';
 export { parsePatternsMarkdown, scanBlacklist } from './blacklist.mjs';
 export type { BlacklistHit, ScanBlacklistOptions, ScanBlacklistResult } from './blacklist.mjs';

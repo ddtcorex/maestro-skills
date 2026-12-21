@@ -275,6 +275,26 @@ describe('createGuardHandler — runtime contract and the approval error note', 
     expect(entry.note).toContain('no open turn')
   })
 
+  it('lets the call through without journaling when the kill switch is on', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'h-disabled-'))
+    const journal = new Journal({ dir })
+    const handler = createGuardHandler({
+      journal,
+      readConfig: async () => DEFAULT_CONFIG,
+      requestApproval: async () => 'rejected',
+      branchOf: () => 'master',
+      disabled: () => true,
+    })
+    let nextCalled = false
+    const res = await handler(
+      { name: 'bash', args: { command: 'git push origin master' } } as any,
+      async () => { nextCalled = true; return { kind: 'allow' as const } },
+    )
+    expect(res).toEqual({ kind: 'allow' })
+    expect(nextCalled).toBe(true)
+    expect(await journal.read()).toEqual([])
+  })
+
   it('runs later pre-execute listeners on a granted ask (returns next(), not a bare allow)', async () => {
     const { handler, asked } = await setup('granted')
     let nextCalled = false

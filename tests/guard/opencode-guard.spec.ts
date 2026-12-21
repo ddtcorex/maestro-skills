@@ -128,6 +128,20 @@ describe('OpenCode guard permission hook', () => {
     expect(input.effect).toBe('allow')
   })
 
+  it('lets every call through when MAESTRO_GUARD_DISABLED=1', async () => {
+    await setupEnv({ rules: { 'git.push.protected': 'deny' } })
+    process.env.MAESTRO_GUARD_DISABLED = '1'
+    try {
+      const { ctx, hooks } = mockCtx({}, await tempDir())
+      await opencodePlugin.setup(ctx as never)
+      const input: EvalInput = { sessionID: 's1', action: 'shell', resources: ['git push origin master'], effect: 'allow' }
+      await hooks[0].callback(input)
+      expect(input.effect).toBe('allow')
+    } finally {
+      delete process.env.MAESTRO_GUARD_DISABLED
+    }
+  })
+
   it('takes the working directory from ctx.location.directory', async () => {
     const repo = await tempDir('opencode-repo-')
     execFileSync('git', ['init', '-q', '-b', 'master'], { cwd: repo })

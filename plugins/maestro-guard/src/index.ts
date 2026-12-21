@@ -7,6 +7,7 @@ export type { JournalConfig, JournalEntry, JournalOptions } from './journal.js'
 export type { Tier } from './tiers.js'
 export {
   DEFAULT_CONFIG,
+  guardDisabled,
   loadGuardConfig,
   projectConfigPath,
   projectConfigTracked,

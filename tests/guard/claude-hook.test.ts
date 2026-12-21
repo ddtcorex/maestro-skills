@@ -108,6 +108,18 @@ describe('Claude Code guard hook', () => {
     expect(entry.surface).toBe('claude-go')
   })
 
+  it('lets every call through when MAESTRO_GUARD_DISABLED=1', async () => {
+    const dir = await tempDir()
+    execFileSync('git', ['init', '-q', '-b', 'master'], { cwd: dir })
+    const env = { ...(await envWithUser(dir, { rules: { 'git.push.protected': 'deny' } })), MAESTRO_GUARD_DISABLED: '1' }
+    const out = await runClaudeHook(JSON.stringify({
+      tool_name: 'Bash',
+      tool_input: { command: 'git push origin master' },
+      cwd: dir,
+    }), { env })
+    expect(out).toBe('')
+  })
+
   it('registers hooks.json with every classifier tool name and the committed dist hook', async () => {
     const raw = await readFile(join(plugin, 'hooks', 'hooks.json'), 'utf8')
     const declared = JSON.parse(raw) as {

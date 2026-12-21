@@ -322,6 +322,10 @@ function expandHome(p) {
         return join(homedir(), p.slice(2));
     return p;
 }
+/** Kill switch for tests and e2e control runs: `MAESTRO_GUARD_DISABLED=1`. */
+export function guardDisabled(env = process.env) {
+    return env.MAESTRO_GUARD_DISABLED === '1' || env.MAESTRO_GUARD_DISABLED === 'true';
+}
 /** User policy path: `MAESTRO_GUARD_USER_CONFIG`, else `$XDG_CONFIG_HOME/maestro/guard.json`. */
 export function userConfigPath(env = process.env) {
     const override = env.MAESTRO_GUARD_USER_CONFIG;

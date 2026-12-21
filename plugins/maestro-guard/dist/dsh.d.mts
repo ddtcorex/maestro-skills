@@ -19,6 +19,7 @@ export interface GuardDeps {
     }) => Promise<AskOutcome | ApprovalResult>;
     now?: () => number;
     surface?: string;
+    disabled?: () => boolean;
 }
 /**
  * What the approval transport observed, plus why when it failed. A transport

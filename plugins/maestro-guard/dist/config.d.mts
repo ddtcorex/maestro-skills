@@ -50,6 +50,8 @@ export interface ResolveGuardConfigInput {
  * dropped per key with a message; no layer can remove a default entry.
  */
 export declare function resolveGuardConfig(input?: ResolveGuardConfigInput): GuardResolution;
+/** Kill switch for tests and e2e control runs: `MAESTRO_GUARD_DISABLED=1`. */
+export declare function guardDisabled(env?: NodeJS.ProcessEnv): boolean;
 /** User policy path: `MAESTRO_GUARD_USER_CONFIG`, else `$XDG_CONFIG_HOME/maestro/guard.json`. */
 export declare function userConfigPath(env?: NodeJS.ProcessEnv): string;
 /** Project policy path at the git root of `cwd`, or undefined outside a repository. */

@@ -4,7 +4,7 @@ import { Journal, type AskOutcome } from './journal.js'
 import { redact } from './redact.js'
 import { classify } from './rules.js'
 import { decide, renderReason } from './decide.js'
-import { DEFAULT_CONFIG, loadGuardConfig, type GuardConfigV2 } from './config.js'
+import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, type GuardConfigV2 } from './config.js'
 import { apply as applyFullScan } from './full-scan-tool.js'
 import { applyStatusTools } from './status-tool.js'
 import type { GuardToolExecution, GuardPreToolDecision } from './augment.js'
@@ -21,6 +21,7 @@ export interface GuardDeps {
   requestApproval: (req: { agent?: unknown; toolName: string; callId?: string; reason: string; signal?: AbortSignal }) => Promise<AskOutcome | ApprovalResult>
   now?: () => number
   surface?: string
+  disabled?: () => boolean
 }
 
 /**
@@ -94,7 +95,9 @@ const EXPLAIN: Record<AskOutcome, string> = {
 export function createGuardHandler(deps: GuardDeps) {
   const now = deps.now ?? Date.now
   const surface = deps.surface ?? DSH_SURFACE
+  const disabled = deps.disabled ?? (() => guardDisabled())
   return async (exec: GuardToolExecution, next: () => Promise<GuardPreToolDecision>): Promise<GuardPreToolDecision> => {
+    if (disabled()) return next()
     // The runtime contract first: a payload the guard cannot read must be denied
     // and journaled, never allowed — a renamed field would otherwise silence
     // every command rule (spec §8).

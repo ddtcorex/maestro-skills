@@ -3,7 +3,7 @@ import { Journal } from './journal.mjs';
 import { redact } from './redact.mjs';
 import { classify } from './rules.mjs';
 import { decide, renderReason } from './decide.mjs';
-import { DEFAULT_CONFIG, loadGuardConfig } from './config.mjs';
+import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig } from './config.mjs';
 import { apply as applyFullScan } from './full-scan-tool.mjs';
 import { applyStatusTools } from './status-tool.mjs';
 /** DSH row id and channel declared by the profile patch. */
@@ -69,7 +69,10 @@ const EXPLAIN = {
 export function createGuardHandler(deps) {
     const now = deps.now ?? Date.now;
     const surface = deps.surface ?? DSH_SURFACE;
+    const disabled = deps.disabled ?? (() => guardDisabled());
     return async (exec, next) => {
+        if (disabled())
+            return next();
         // The runtime contract first: a payload the guard cannot read must be denied
         // and journaled, never allowed — a renamed field would otherwise silence
         // every command rule (spec §8).
