@@ -1,0 +1,12 @@
+{
+  "name": "maestro-guard",
+  "version": "6.3.0",
+  "description": "One shared tool guard policy and engine for DSH, Claude Code, claude-go and OpenCode, plus the public-word blacklist scan and the guard-setup skill.",
+  "author": {
+    "name": "DDTCoreX",
+    "email": "kaido4492@gmail.com"
+  },
+  "homepage": "https://github.com/ddtcorex/maestro-skills",
+  "repository": "https://github.com/ddtcorex/maestro-skills",
+  "license": "MIT"
+}

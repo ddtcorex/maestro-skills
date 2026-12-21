@@ -22,6 +22,7 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-process` | maestro-brainstorming, maestro-plan, maestro-execute, maestro-tdd, maestro-verify-loop, maestro-project-verifier, maestro-skill-improve |
 | `maestro-craft` | prior-art-search, source-to-skill, principles-from-own-writing, decision-models |
 | `maestro-lean` | lean-review |
+| `maestro-guard` | guard-setup |
 
 `maestro-process` and `maestro-lean` are the areas with hooks. `maestro-process` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 1400 characters) that names the seven skills and when each applies. `maestro-lean` runs `hooks/session-start` on `SessionStart` (`startup`, `resume`, `clear`, `compact`) and `hooks/subagent-start` in every subagent: the session gets `rules.md` (about 2900 characters) and then a codebase map built from `git ls-files` (at most 2000 characters, dropped when `node` is missing or the directory is not a git work tree), and the subagent gets the rules only. On OpenCode the same rules and map arrive from the plugin's session `context` hook as one system part per request, and only when the `maestro-lean` area is loaded. Claude Code and OpenCode add that text to the session context; DSH does not run plugin hooks, so on DSH the rules arrive only when the host links `rules.md` into the user-global instruction chain at `~/.agents/AGENTS.md`.
 
@@ -40,6 +41,7 @@ maestro-skills/
 ├── .claude-plugin/marketplace.json  # Claude Code marketplace: one entry per area plugin
 ├── .agents/plugins/marketplace.json # Codex marketplace: one entry per area plugin
 ├── src/areas.ts                     # The area to skills map that tests and the provider read
+└── plugins/maestro-guard/           # Shared tool guard engine, CLI, hooks and skill
 │
 └── plugins/<area>/                  # one plugin per area (see the table above)
     ├── .claude-plugin/plugin.json
@@ -66,6 +68,7 @@ Every skill works identically on every listed tool.
 | Go Foundation | [go-dev-core](plugins/maestro-dev-standards/skills/go-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Rust Foundation | [rust-dev-core](plugins/maestro-dev-standards/skills/rust-dev-core/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Diagrams | [diagram-studio](plugins/maestro-design/skills/diagram-studio/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Guard | [guard-setup](plugins/maestro-guard/skills/guard-setup/SKILL.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ---
 
