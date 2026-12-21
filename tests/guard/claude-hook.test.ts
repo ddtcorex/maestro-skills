@@ -79,6 +79,15 @@ describe('Claude Code guard hook', () => {
     expect(parsed.hookSpecificOutput.permissionDecisionReason).toMatch(/contract-mismatch|adapter-error/)
   })
 
+  it('denies a payload with no tool_input instead of allowing it', async () => {
+    const dir = await tempDir()
+    const env = await envWithUser(dir, { rules: { 'git.push.protected': 'deny' } })
+    const out = await runClaudeHook(JSON.stringify({ tool_name: 'Bash', cwd: dir }), { env })
+    const parsed = JSON.parse(out)
+    expect(parsed.hookSpecificOutput.permissionDecision).toBe('deny')
+    expect(parsed.hookSpecificOutput.permissionDecisionReason).toMatch(/contract-mismatch/)
+  })
+
   it('denies when the classifier throws', async () => {
     const dir = await tempDir()
     const env = await envWithUser(dir)

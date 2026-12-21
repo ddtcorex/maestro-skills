@@ -153,6 +153,26 @@ describe('maestro-guard blacklist CLI', () => {
     expect(res.stdout).not.toContain('unstaged.txt')
   })
 
+  it('matches a staged allowlist entry against the meta-root-relative path', async () => {
+    const meta = await tempDir()
+    const repo = join(meta, 'repo')
+    await mkdir(repo, { recursive: true })
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo })
+    await writeFiles(repo, { 'plugins/example/fake.ts': `${WORD}\n` })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', 'plugins/example/fake.ts'], { cwd: repo })
+    const config = await writeConfig(meta, {
+      roots: ['repo'],
+      allowlist: [{ file: 'repo/plugins/example/', pat: WORD }],
+    })
+    const env = await envFor(meta, [WORD])
+    const res = await runCli(['blacklist', '--config', config, '--staged', '--staged-cwd', repo], { cwd: meta, env })
+    expect(res.code).toBe(0)
+    const openConfig = await writeConfig(meta, { roots: ['repo'] })
+    const openRes = await runCli(['blacklist', '--config', openConfig, '--staged', '--staged-cwd', repo], { cwd: meta, env })
+    expect(openRes.code).toBe(1)
+    expect(openRes.stdout).toContain('repo/plugins/example/fake.ts')
+  })
+
   it('--suggest prints candidate slugs from recent history', async () => {
     const base = await tempDir()
     const root = join(base, 'repo')

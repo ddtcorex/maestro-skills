@@ -194,13 +194,13 @@ function scanRoots(base, opts, patterns, allowlist, excludes, secretPatterns) {
     }
     return { hits, scanned };
 }
-function scanStaged(base, patterns, allowlist, excludes, secretPatterns) {
+function scanStaged(base, repoCwd, patterns, allowlist, excludes, secretPatterns) {
     const hits = [];
     let scanned = 0;
     let top;
     try {
         top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-            cwd: base, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+            cwd: repoCwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
     }
     catch {
@@ -249,7 +249,7 @@ export function scanBlacklist(opts) {
     const patterns = opts.patterns ?? [];
     const secretPatterns = normalizeSecretPatterns(opts.secretPatterns);
     if (opts.stagedOnly)
-        return scanStaged(base, patterns, allowlist, excludes, secretPatterns);
+        return scanStaged(base, resolve(base, opts.stagedCwd ?? base), patterns, allowlist, excludes, secretPatterns);
     return scanRoots(base, opts, patterns, allowlist, excludes, secretPatterns);
 }
 /** Clean and parse the first-column backtick groups of a blacklist markdown table. */

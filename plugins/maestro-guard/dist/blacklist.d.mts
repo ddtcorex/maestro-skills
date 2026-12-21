@@ -19,6 +19,8 @@ export interface ScanBlacklistOptions {
     allowlist?: AllowEntry[] | Record<string, string[]>;
     excludes?: string[] | Excludes;
     stagedOnly?: boolean;
+    /** Where the invoking git repo lives when stagedOnly is true (defaults to cwd). */
+    stagedCwd?: string;
     secretPatterns?: Array<RegExp | string>;
     cwd?: string;
 }

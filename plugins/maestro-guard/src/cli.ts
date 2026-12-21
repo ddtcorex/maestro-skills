@@ -233,7 +233,9 @@ export async function runCli(args: string[], opts: CliOptions = {}): Promise<Cli
     }
     const stagedOnly = rest.includes('--staged')
     const suggest = !stagedOnly && (rest.includes('--suggest') || rest.includes('--fix'))
-    const result = scanBlacklist({ roots, patterns, allowlist, excludes, stagedOnly, secretPatterns, cwd })
+    const stagedCwdFlag = flagValue(rest, '--staged-cwd')
+    const stagedCwd = stagedCwdFlag === undefined ? cwd : resolve(cwd, stagedCwdFlag)
+    const result = scanBlacklist({ roots, patterns, allowlist, excludes, stagedOnly, stagedCwd, secretPatterns, cwd })
     const lines: string[] = [`[blacklist] ${patterns.length} patterns loaded from ${patternSource}`]
     if (result.hits.length > 0) {
       lines.push('', `[blacklist] ❌ ${result.hits.length} file(s) hit the blacklist${stagedOnly ? ' (staged)' : ''}:`)

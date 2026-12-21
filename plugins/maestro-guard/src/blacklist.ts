@@ -26,6 +26,8 @@ export interface ScanBlacklistOptions {
   allowlist?: AllowEntry[] | Record<string, string[]>
   excludes?: string[] | Excludes
   stagedOnly?: boolean
+  /** Where the invoking git repo lives when stagedOnly is true (defaults to cwd). */
+  stagedCwd?: string
   secretPatterns?: Array<RegExp | string>
   cwd?: string
 }
@@ -220,6 +222,7 @@ function scanRoots(
 
 function scanStaged(
   base: string,
+  repoCwd: string,
   patterns: string[],
   allowlist: AllowEntry[],
   excludes: { dirs: Set<string>; files: Set<string> },
@@ -230,7 +233,7 @@ function scanStaged(
   let top: string
   try {
     top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      cwd: base, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+      cwd: repoCwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     }).trim()
   } catch {
     return { hits, scanned }
@@ -271,7 +274,7 @@ export function scanBlacklist(opts: ScanBlacklistOptions): ScanBlacklistResult {
   const allowlist = normalizeAllowlist(opts.allowlist)
   const patterns = opts.patterns ?? []
   const secretPatterns = normalizeSecretPatterns(opts.secretPatterns)
-  if (opts.stagedOnly) return scanStaged(base, patterns, allowlist, excludes, secretPatterns)
+  if (opts.stagedOnly) return scanStaged(base, resolve(base, opts.stagedCwd ?? base), patterns, allowlist, excludes, secretPatterns)
   return scanRoots(base, opts, patterns, allowlist, excludes, secretPatterns)
 }
 

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import opencodePlugin from '../../src/opencode.js'
+import opencodePlugin, { evaluatePermission } from '../../src/opencode.js'
 
 const dirs: string[] = []
 const saved: Record<string, string | undefined> = {}
@@ -140,6 +140,20 @@ describe('OpenCode guard permission hook', () => {
     } finally {
       delete process.env.MAESTRO_GUARD_DISABLED
     }
+  })
+
+  it('denies a malformed shell payload instead of failing open', async () => {
+    const { dir } = await setupEnv({ rules: { 'git.push.protected': 'deny' } })
+    const missing: any = { action: 'shell', effect: 'allow' }
+    await evaluatePermission(missing, { cwd: dir, env: process.env })
+    expect(missing.effect).toBe('deny')
+    expect(missing.message).toContain('contract-mismatch')
+
+    const stringResources: any = { action: 'shell', resources: 'git push origin master', effect: 'allow' }
+    await evaluatePermission(stringResources, { cwd: dir, env: process.env })
+    expect(stringResources.effect).toBe('deny')
+
+    await expect(evaluatePermission(null as any, { cwd: dir, env: process.env })).resolves.toBeUndefined()
   })
 
   it('takes the working directory from ctx.location.directory', async () => {

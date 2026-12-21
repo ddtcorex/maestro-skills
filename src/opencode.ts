@@ -69,15 +69,22 @@ export async function evaluatePermission(
   const env = opts.env ?? process.env
   const cwd = opts.cwd ?? process.cwd()
   if (guardDisabled(env)) return
-  if (input.action !== 'shell' || input.effect === 'deny') return
+  const target = input !== null && typeof input === 'object' ? input : undefined
+  const sessionID = target?.sessionID
   try {
+    if (target === undefined) throw new Error('permission payload is not an object')
+    if (typeof target.action !== 'string') throw new Error('permission payload carries no action')
+    if (target.action !== 'shell') return
+    if (target.effect === 'deny') return
+    if (!Array.isArray(target.resources) || !target.resources.every((r) => typeof r === 'string')) {
+      throw new Error('permission payload carries no string resources array')
+    }
     const resolution = await loadGuardConfig({ cwd, env, surface: 'opencode' })
     const cfg = resolution.config
     const journal = new Journal({ dir: journalDir(env), journal: cfg.journal })
     let denyReason: string | undefined
     let askReason: string | undefined
-    for (const resource of input.resources ?? []) {
-      if (typeof resource !== 'string') continue
+    for (const resource of target.resources) {
       const verdict = classify({
         tool: 'bash',
         args: { command: resource },
@@ -94,7 +101,7 @@ export async function evaluatePermission(
       if (tier === 'allow') continue
       if (tier === 'journal') {
         await journal.append({
-          surface: 'opencode', session: input.sessionID, tool: 'shell', rule: verdict.ruleId, tier,
+          surface: 'opencode', session: sessionID, tool: 'shell', rule: verdict.ruleId, tier,
           target: verdict.target, repo: verdict.repo, branch: verdict.branch, cwd, outcome: 'passed',
         })
         continue
@@ -102,33 +109,35 @@ export async function evaluatePermission(
       const reason = renderReason(verdict, redact)
       if (tier === 'deny') {
         await journal.append({
-          surface: 'opencode', session: input.sessionID, tool: 'shell', rule: verdict.ruleId, tier,
+          surface: 'opencode', session: sessionID, tool: 'shell', rule: verdict.ruleId, tier,
           target: verdict.target, cwd, outcome: 'denied',
         })
         if (denyReason === undefined) denyReason = reason
         continue
       }
       await journal.append({
-        surface: 'opencode', session: input.sessionID, tool: 'shell', rule: verdict.ruleId, tier,
+        surface: 'opencode', session: sessionID, tool: 'shell', rule: verdict.ruleId, tier,
         target: verdict.target, repo: verdict.repo, branch: verdict.branch, cwd,
       })
       if (askReason === undefined) askReason = reason
     }
     if (denyReason !== undefined) {
-      input.effect = 'deny'
-      input.message = denyReason
-    } else if (askReason !== undefined && input.effect !== 'deny') {
-      input.effect = 'ask'
-      input.message = askReason
+      target.effect = 'deny'
+      target.message = denyReason
+    } else if (askReason !== undefined && target.effect !== 'deny') {
+      target.effect = 'ask'
+      target.message = askReason
     }
   } catch (e) {
     const message = (e as Error)?.message ?? String(e)
-    input.effect = 'deny'
-    input.message = `contract-mismatch :: ${redact(message)}`
+    if (target !== undefined) {
+      target.effect = 'deny'
+      target.message = `contract-mismatch :: ${redact(message)}`
+    }
     try {
       const journal = new Journal({ dir: journalDir(env) })
       await journal.append({
-        surface: 'opencode', session: input.sessionID, tool: 'shell', rule: 'contract-mismatch', tier: 'deny',
+        surface: 'opencode', session: sessionID, tool: 'shell', rule: 'contract-mismatch', tier: 'deny',
         target: 'permission.evaluate', outcome: 'denied', note: message,
       })
     } catch {

@@ -79,10 +79,10 @@ export async function runClaudeHook(raw, opts = {}) {
             throw new Error('hook payload carries no tool_name');
         }
         const input = p.tool_input;
-        if (input !== undefined && (input === null || typeof input !== 'object' || Array.isArray(input))) {
-            throw new Error('hook tool_input is not an object');
+        if (input === undefined || input === null || typeof input !== 'object' || Array.isArray(input)) {
+            throw new Error('hook payload carries no tool_input object');
         }
-        const toolInput = (input ?? {});
+        const toolInput = input;
         const cwd = typeof p.cwd === 'string' && p.cwd ? p.cwd : (opts.cwd ?? process.cwd());
         const res = await loadGuardConfig({ cwd, env, surface });
         const cfg = res.config;
