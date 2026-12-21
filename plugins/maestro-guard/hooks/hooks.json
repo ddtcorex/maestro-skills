@@ -7,8 +7,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/dist/claude-hook.mjs",
-            "args": [],
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/dist/claude-hook.mjs"
+            ],
             "timeout": 10
           }
         ]

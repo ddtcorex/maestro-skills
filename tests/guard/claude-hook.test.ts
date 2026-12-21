@@ -138,6 +138,9 @@ describe('Claude Code guard hook', () => {
     for (const tool of ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep']) {
       expect(group.matcher.split('|')).toContain(tool)
     }
-    expect(group.hooks[0].command).toBe('node ${CLAUDE_PLUGIN_ROOT}/dist/claude-hook.mjs')
+    // The command and args are separate fields: a single `node ${...}` command
+    // string made Claude Code run nothing usable and let the call through.
+    expect(group.hooks[0].command).toBe('node')
+    expect(group.hooks[0].args).toEqual(['${CLAUDE_PLUGIN_ROOT}/dist/claude-hook.mjs'])
   })
 })
