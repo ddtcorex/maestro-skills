@@ -46,11 +46,13 @@ outcomes in the PR description as well.
 A dual-ecosystem plugin (`maestro-skills`, npm `@ddtcorex/maestro-skills`)
 bundling the Magento 2, Govard and web framework domain skills written here,
 split into one plugin per area (`src/areas.ts`). It carries one small process area, `maestro-process` (four process skills trimmed from a third-party MIT process library, no upstream tracking, plus three loop skills written here; see its
-`THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. A second small area, `maestro-lean`, carries always-on smallest-change rules adapted from an MIT upstream (see its `THIRD-PARTY-NOTICES.md`), delivered to Claude Code by hooks and to OpenCode by the session hook, plus a `lean-review` skill. Distributed via self-listing marketplaces for both
-Claude Code and Codex CLI, and as a DeepSeek Harness Cordis plugin. There is no
-application code beyond `src/` (the Cordis plugin); `tests/` is a vitest suite
-that guards the packaged skill catalog and the plugin's own contracts, and
-`pnpm verify` + `pnpm test` are the local gate. The repository *is* the plugin
+`THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. A second small area, `maestro-lean`, carries always-on smallest-change rules adapted from an MIT upstream (see its `THIRD-PARTY-NOTICES.md`), delivered to Claude Code by hooks and to OpenCode by the session hook, plus a `lean-review` skill. A third area, `maestro-guard`, carries the shared tool guard engine and policy, compiled to committed ESM under `plugins/maestro-guard/dist/`, a `maestro-guard` CLI, a Claude Code `PreToolUse` hook, an OpenCode permission hook and the DSH guard row, plus a `guard-setup` skill. Distributed via self-listing marketplaces for both
+Claude Code and Codex CLI, and as a DeepSeek Harness Cordis plugin. Application
+code lives in `src/` (the Cordis skill provider and OpenCode plugin) and in
+`plugins/maestro-guard/src/` (guard engine, CLI, hooks, DSH row); `tests/` is
+a vitest suite that guards the packaged skill catalog and the plugin's own
+contracts, and `pnpm verify`, `pnpm test` and `pnpm build` are the local gate.
+The repository *is* the plugin
 (in every ecosystem at once), and its content is Markdown (`SKILL.md`) plus
 a marketplace and per-area plugin manifests for each ecosystem, and one install script.
 
@@ -68,6 +70,22 @@ map disagree. Do not reintroduce a second copy of skill content anywhere (no
 symlinks, no build-generated duplicates). Areas exist because Claude Code
 cannot disable one skill inside a plugin: a project enables only the areas it
 needs.
+
+### Guard application code and committed build
+
+`plugins/maestro-guard/src/` is TypeScript compiled by `scripts/build-guard.mjs`
+(tsc with `plugins/maestro-guard/tsconfig.json`) into ESM `.mjs` plus `.d.mts`
+under `plugins/maestro-guard/dist/`, committed beside the source. The output is
+never under `lib/`, which this repo gitignores. The Claude plugin install copies
+only the plugin directory, so the root `package.json` `"type": "module"` is not
+there and a `.js` file would load as CommonJS; the build emits `.mjs` and
+rewrites relative specifiers. `node scripts/build-guard.mjs --check` (also
+`pnpm check:guard-dist`) fails when the committed dist differs from a fresh
+compile, and `tests/guard-dist.spec.ts` runs it. `pnpm build` runs `tsc` and
+the guard build; `pnpm verify` typechecks both `tsconfig.json` and the plugin
+`tsconfig.json`. The npm package exports `./guard` (engine) and `./dsh` (DSH
+row entry), carries the `maestro-guard` bin, and pins `engines.dsh` and the
+`@deepseek-ai/*` peer ranges in `tests/dsh-peer-range.spec.ts`.
 
 ### One marketplace, one plugin per area, two ecosystems
 
@@ -134,9 +152,11 @@ OpenCode V2 has a plugin loader. `src/opencode.ts` exports one plugin through
 `package.json#exports["./server"]`, with `./opencode` naming the same
 implementation for direct use; `setup(ctx)` reads the `areas` option and
 registers each `SKILL.md` from `plugins/<area>/skills/` through
-`ctx.skill.transform`. The plugin has no version field and no second skill
-tree, so version consistency stays owned by the package manifest and catalog
-tests. GitHub Copilot still has no plugin loader here. `install.sh` bridges
+`ctx.skill.transform`, and registers the OpenCode permission `evaluate` hook
+for shell calls, backed by the shared guard policy from
+`plugins/maestro-guard/dist/index.mjs`. The plugin has no version field and no
+second skill tree, so version consistency stays owned by the package manifest
+and catalog tests. GitHub Copilot still has no plugin loader here. `install.sh` bridges
 that gap and remains an OpenCode fallback: it never tries to make one folder
 satisfy both tools, it links per tool into whichever directory each one scans.
 Claude Code, Codex CLI, Antigravity CLI and DSH are not installer targets:
@@ -273,6 +293,10 @@ correctly?) and, for `install.sh`, behaviorally (does it actually link/unlink
 files correctly?).
 
 ```bash
+# Build the guard engine (committed dist) and check it for drift
+node scripts/build-guard.mjs
+pnpm check:guard-dist
+
 # Validate plugin + marketplace manifest (must be run from repo root)
 claude plugin validate . --strict
 
@@ -343,8 +367,9 @@ manual release step in the GitHub UI.
    `claude --plugin-dir plugins/<area> plugin details <area>` locally first; for a
    change that affects Codex specifically, also run the
    `codex plugin marketplace add .` / `codex plugin add` round-trip from the
-   Commands section above. If `src/` (the DSH Cordis plugin) changed, run
-   `npm run build` (`tsc`), this is the only local DSH-side check available;
+   Commands section above. If `src/` or `plugins/maestro-guard/src/` changed,
+   run `pnpm build` (`tsc` plus `node scripts/build-guard.mjs`) and
+   `pnpm check:guard-dist`; this is the only local DSH-side check available;
    there is no local equivalent of the Claude/Codex marketplace-add round-trip
    (`npx cordis` fails locally: the installed `@deepseek-ai/cordis` package
    depends on `@deepseek-ai/cordis-plugin-loader`, which is not a project
