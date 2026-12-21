@@ -79,5 +79,8 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.0",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.4"
+  },
+  "bin": {
+    "maestro-guard": "./plugins/maestro-guard/dist/cli.mjs"
   }
 }
