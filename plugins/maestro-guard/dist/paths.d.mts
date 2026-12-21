@@ -28,11 +28,12 @@ export declare function defaultProtectedPaths(dshHome?: string): string[];
  *    guard (`@ddtcorex/dsh-maestro-guard` sits in its `dependencies` as a
  *    `link:`); the `cordis.patch.yml` beside it is a different file, and
  *    rewriting either one redirects or disables the guard on the next boot;
- * 4. the journal and the legacy ticket file beside it (`journalDir()`), because
- *    the spec's deny tier covers an attempt to truncate or remove the guard's
- *    own audit trail — an unlogged decision is not a lesser tamper.
+ * 4. the shared journal, its lock, and the legacy ticket file beside the old
+ *    DSH journal, because the spec's deny tier covers an attempt to truncate or
+ *    remove the guard's own audit trail — an unlogged decision is not a lesser
+ *    tamper.
  */
-export declare function guardConfigPaths(dshHome?: string): string[];
+export declare function guardConfigPaths(dshHome?: string, env?: NodeJS.ProcessEnv): string[];
 /**
  * Every spelling a shell command can use for one absolute path: the path itself
  * plus its `~`, `$HOME` and `${HOME}` forms. The home prefix is replaced by a

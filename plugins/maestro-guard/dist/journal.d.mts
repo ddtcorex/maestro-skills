@@ -3,6 +3,8 @@ export type AskOutcome = 'granted' | 'rejected' | 'cancelled' | 'unavailable' | 
 export interface JournalEntry {
     ts: string;
     session?: string;
+    /** The agent surface that made the decision (`dsh`, `claude`, `claude-go`, `opencode`). */
+    surface?: string;
     tool: string;
     rule: string;
     tier: Tier;
@@ -23,12 +25,11 @@ export interface RotateOptions {
     retainDays?: number;
 }
 /**
- * The journal block of `domains.guard`, read ONCE when the guard boots. These
- * are boot-time knobs: unlike the per-call rule config the handler re-reads on
- * every decision, changing them requires a host restart. Every field defaults
- * to the built-in behaviour (enabled, counters on, 14 files / 30 days).
+ * The journal block of the shared guard policy: the writes gate, the allow
+ * counters and the retention windows. Validation already fell back any bad
+ * value to its built-in default.
  */
-export interface JournalOptions {
+export interface JournalConfig {
     /** `false` → `append()` writes nothing and `startFlush()` never starts. */
     enabled?: boolean;
     /** `false` → `count()` is a no-op, so allow decisions never reach disk. */
@@ -38,10 +39,30 @@ export interface JournalOptions {
     /** Default `retainDays` for `rotate()`. */
     retainDays?: number;
 }
+export interface JournalOptions {
+    /** Directory holding `journal.jsonl` and its lock; defaults to `journalDir()`. */
+    dir?: string;
+    now?: () => number;
+    journal?: JournalConfig;
+    /**
+     * Whether this process may rotate. Default false: short-lived hook processes
+     * (Claude Code, claude-go) append synchronously and never rotate.
+     */
+    rotate?: boolean;
+    /**
+     * Whether this process keeps and flushes in-memory allow counters. Default
+     * false: short-lived hook processes write no counter lines.
+     */
+    counters?: boolean;
+}
 /** The rule id of the periodic aggregate line (see `flushCounters`). */
 export declare const COUNTERS_RULE = "counters";
-export declare function journalDir(dshHome?: string): string;
-export declare function journalPath(dshHome?: string): string;
+/** Shared guard state directory: `MAESTRO_GUARD_STATE_DIR`, else `$XDG_STATE_HOME/maestro/guard`. */
+export declare function journalDir(env?: NodeJS.ProcessEnv): string;
+/** The shared decision journal every surface appends to. */
+export declare function journalPath(env?: NodeJS.ProcessEnv): string;
+/** The lock file serializing appends against rotation across processes. */
+export declare function journalLockPath(env?: NodeJS.ProcessEnv): string;
 /**
  * The boot-rotate decision: roll the live journal when its last write landed on
  * an earlier UTC day than the current clock. The live file carries no date in
@@ -53,20 +74,23 @@ export declare function journalPath(dshHome?: string): string;
  */
 export declare function shouldRotateAtBoot(liveMtimeMs: number | undefined, now: number): boolean;
 export declare class Journal {
-    private dshHome?;
-    private now;
-    private opts;
     /**
      * Decisions per `${rule}|${tier}` since the last flush. `allow` is the tier
      * that lives only here: it is counted in memory and reaches disk as one
      * aggregate line, so an ordinary command costs no journal I/O.
      */
     private counters;
+    private readonly dir;
+    private readonly livePath;
+    private readonly lockPath;
+    private readonly now;
+    private readonly opts;
     /** Boot-time gates derived from {@link JournalOptions}. */
     private readonly writesEnabled;
-    private readonly allowCounters;
-    constructor(dshHome?: string | undefined, now?: () => number, opts?: JournalOptions);
-    /** The journal file this instance reads and appends (`journalPath` for its home). */
+    private readonly countersEnabled;
+    private readonly rotationEnabled;
+    constructor(options?: JournalOptions);
+    /** The journal file this instance reads and appends. */
     get path(): string;
     /**
      * The boot-time write gate. Exposed because the status tool must report what
@@ -104,7 +128,8 @@ export declare class Journal {
      * return the REMOVED archive paths (the new archive is not a removal).
      * Retention keeps an archive that is inside the file window OR inside the day
      * window — i.e. the newer of the two — so a quiet month never prunes a busy
-     * fortnight. Never throws.
+     * fortnight. Never throws. An instance constructed without `rotate: true`
+     * never renames anything.
      *
      * Overlapping calls are serialized (see {@link enqueueRotation}) and the
      * archive a call just created is never a retention candidate: with both
@@ -117,7 +142,8 @@ export declare class Journal {
      * Flush the counters every `intervalMs` and return the disposer that stops
      * it. The flush is periodic by design: the decision path only ever touches
      * the in-memory map. The timer is unref'd so a pending flush never keeps the
-     * host process alive. A disabled journal starts no timer at all.
+     * host process alive. A disabled journal or a `counters: false` instance
+     * starts no timer at all.
      */
     startFlush(intervalMs: number): () => void;
     /**
@@ -125,7 +151,7 @@ export declare class Journal {
      * the archive set — and the retention windows that prune it — advances even
      * on a host that restarts daily. One `stat` is the only I/O; a missing live
      * file, or one already written today, is a silent no-op. A disabled journal
-     * rolls nothing, the same rule `append` and `startFlush` follow.
+     * or a `rotate: false` instance rolls nothing.
      *
      * The roll is named by the rotation clock (today), like every other rotation;
      * the file's contents are whatever accumulated since the last roll, so the
@@ -137,8 +163,8 @@ export declare class Journal {
      * Rotate once per `intervalMs` (default: one day) and return the disposer that
      * stops it. This is what makes `retainFiles`/`retainDays` take effect on a
      * long-running host, not just at boot. The timer is unref'd so a pending roll
-     * never keeps the host process alive, and a disabled journal starts no timer
-     * at all — the same reversible-disposer discipline as {@link startFlush}.
+     * never keeps the host process alive, and a disabled journal or a
+     * `rotate: false` instance starts no timer at all.
      */
     startDailyRotation(intervalMs?: number): () => void;
     /** The first unused `journal-<today>[-<n>].jsonl` under `dir`. */

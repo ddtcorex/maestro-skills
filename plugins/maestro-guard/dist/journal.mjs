@@ -1,4 +1,4 @@
-import { appendFile, chmod, mkdir, readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, open, readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { TIERS } from './tiers.mjs';
@@ -9,6 +9,8 @@ const DEFAULT_RETAIN_FILES = 14;
 const DEFAULT_RETAIN_DAYS = 30;
 const DEFAULT_READ_LIMIT = 200;
 const DAY_MS = 86_400_000;
+const LOCK_TIMEOUT_MS = 5000;
+const LOCK_STALE_MS = 10_000;
 /** `journal-2026-09-14.jsonl`, plus `-<n>` for a second roll on the same day. */
 const ARCHIVE_RE = /^journal-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.jsonl$/;
 function parseArchive(name) {
@@ -23,14 +25,69 @@ function byAge(a, b) {
         return a.date < b.date ? -1 : 1;
     return a.seq - b.seq;
 }
-function resolveHome(dshHome) {
-    return dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh');
+function expandHome(p) {
+    if (p === '~')
+        return homedir();
+    if (p.startsWith('~/'))
+        return join(homedir(), p.slice(2));
+    return p;
 }
-export function journalDir(dshHome) {
-    return join(resolveHome(dshHome), 'dsh-maestro-guard');
+/** Shared guard state directory: `MAESTRO_GUARD_STATE_DIR`, else `$XDG_STATE_HOME/maestro/guard`. */
+export function journalDir(env = process.env) {
+    const override = env.MAESTRO_GUARD_STATE_DIR;
+    if (override)
+        return expandHome(override);
+    const base = env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
+    return join(expandHome(base), 'maestro', 'guard');
 }
-export function journalPath(dshHome) {
-    return join(journalDir(dshHome), 'journal.jsonl');
+/** The shared decision journal every surface appends to. */
+export function journalPath(env = process.env) {
+    return join(journalDir(env), 'journal.jsonl');
+}
+/** The lock file serializing appends against rotation across processes. */
+export function journalLockPath(env = process.env) {
+    return join(journalDir(env), 'journal.lock');
+}
+/**
+ * Acquire the journal lock file beside the journal. `wx` is atomic across
+ * processes; a stale lock left by a crashed process is reclaimed after
+ * {@link LOCK_STALE_MS}. Returns the release function.
+ */
+async function acquireLock(lockPath) {
+    await mkdir(dirname(lockPath), { recursive: true, mode: 0o700 });
+    const deadline = Date.now() + LOCK_TIMEOUT_MS;
+    let attempt = 0;
+    for (;;) {
+        try {
+            const handle = await open(lockPath, 'wx', 0o600);
+            await handle.close();
+            return async () => {
+                try {
+                    await unlink(lockPath);
+                }
+                catch {
+                    // Already released or removed as stale; nothing else to clean up.
+                }
+            };
+        }
+        catch (e) {
+            if (e?.code !== 'EEXIST')
+                throw e;
+            try {
+                const st = await stat(lockPath);
+                if (Date.now() - st.mtimeMs > LOCK_STALE_MS) {
+                    await unlink(lockPath);
+                    continue;
+                }
+            }
+            catch {
+                // The holder released it between our open and stat: retry at once.
+            }
+            if (Date.now() >= deadline)
+                throw new Error('guard journal lock timeout');
+            await new Promise((r) => setTimeout(r, 5 + Math.min(attempt++, 15)));
+        }
+    }
 }
 /**
  * The boot-rotate decision: roll the live journal when its last write landed on
@@ -66,28 +123,34 @@ function enqueueRotation(fn) {
     return p;
 }
 export class Journal {
-    dshHome;
-    now;
-    opts;
     /**
      * Decisions per `${rule}|${tier}` since the last flush. `allow` is the tier
      * that lives only here: it is counted in memory and reaches disk as one
      * aggregate line, so an ordinary command costs no journal I/O.
      */
     counters = new Map();
+    dir;
+    livePath;
+    lockPath;
+    now;
+    opts;
     /** Boot-time gates derived from {@link JournalOptions}. */
     writesEnabled;
-    allowCounters;
-    constructor(dshHome, now = Date.now, opts = {}) {
-        this.dshHome = dshHome;
-        this.now = now;
-        this.opts = opts;
-        this.writesEnabled = opts.enabled !== false;
-        this.allowCounters = opts.allowCounters !== false;
+    countersEnabled;
+    rotationEnabled;
+    constructor(options = {}) {
+        this.dir = options.dir ?? journalDir();
+        this.livePath = join(this.dir, 'journal.jsonl');
+        this.lockPath = join(this.dir, 'journal.lock');
+        this.now = options.now ?? Date.now;
+        this.opts = options.journal ?? {};
+        this.writesEnabled = this.opts.enabled !== false;
+        this.countersEnabled = options.counters === true && this.opts.allowCounters !== false;
+        this.rotationEnabled = options.rotate === true;
     }
-    /** The journal file this instance reads and appends (`journalPath` for its home). */
+    /** The journal file this instance reads and appends. */
     get path() {
-        return journalPath(this.dshHome);
+        return this.livePath;
     }
     /**
      * The boot-time write gate. Exposed because the status tool must report what
@@ -105,19 +168,23 @@ export class Journal {
             // circular reference) or a throwing clock must not break the never-throw
             // guarantee any more than a filesystem failure may.
             const line = JSON.stringify({ ...redactEntry(entry), ts: new Date(this.now()).toISOString(), redacted: true });
-            const p = journalPath(this.dshHome);
-            await mkdir(dirname(p), { recursive: true, mode: 0o700 });
-            await appendFile(p, line + '\n', { encoding: 'utf8', mode: 0o600 });
+            const release = await acquireLock(this.lockPath);
             try {
-                await chmod(p, 0o600);
+                await appendFile(this.livePath, line + '\n', { encoding: 'utf8', mode: 0o600 });
+                try {
+                    await chmod(this.livePath, 0o600);
+                }
+                catch (e) {
+                    // Boot-time rotation may rename the live file away after the append
+                    // above (the entry is already preserved); a file that vanished is the
+                    // rotation winning the race, not a failure. Anything else rethrows to
+                    // the failure handler below.
+                    if (e?.code !== 'ENOENT')
+                        throw e;
+                }
             }
-            catch (e) {
-                // Boot-time rotation may rename the live file away after the append
-                // above (the entry is already preserved); a file that vanished is the
-                // rotation winning the race, not a failure. Anything else rethrows to
-                // the failure handler below.
-                if (e?.code !== 'ENOENT')
-                    throw e;
+            finally {
+                await release();
             }
         }
         catch (e) {
@@ -132,7 +199,7 @@ export class Journal {
      * rule) even though the flushed note reports tier totals.
      */
     count(rule, tier) {
-        if (!this.allowCounters)
+        if (!this.countersEnabled)
             return;
         const key = `${rule}|${tier}`;
         this.counters.set(key, (this.counters.get(key) ?? 0) + 1);
@@ -168,14 +235,13 @@ export class Journal {
     async read(limit = DEFAULT_READ_LIMIT) {
         if (!Number.isFinite(limit) || limit <= 0)
             return [];
-        const dir = journalDir(this.dshHome);
         // Newest source first. The live file is newest; the archives follow, newest
         // to oldest, so stopping at `limit` has still seen the newest entries.
-        const sources = [journalPath(this.dshHome)];
+        const sources = [this.livePath];
         try {
-            const archives = (await readdir(dir)).map(parseArchive).filter((a) => a !== undefined).sort(byAge);
+            const archives = (await readdir(this.dir)).map(parseArchive).filter((a) => a !== undefined).sort(byAge);
             for (let i = archives.length - 1; i >= 0; i--)
-                sources.push(join(dir, archives[i].name));
+                sources.push(join(this.dir, archives[i].name));
         }
         catch {
             // No journal directory yet: the live read below still applies.
@@ -215,7 +281,8 @@ export class Journal {
      * return the REMOVED archive paths (the new archive is not a removal).
      * Retention keeps an archive that is inside the file window OR inside the day
      * window — i.e. the newer of the two — so a quiet month never prunes a busy
-     * fortnight. Never throws.
+     * fortnight. Never throws. An instance constructed without `rotate: true`
+     * never renames anything.
      *
      * Overlapping calls are serialized (see {@link enqueueRotation}) and the
      * archive a call just created is never a retention candidate: with both
@@ -223,59 +290,65 @@ export class Journal {
      * had just renamed into place.
      */
     async rotate(opts = {}) {
+        if (!this.rotationEnabled)
+            return [];
         return enqueueRotation(() => this.rotateOnce(opts));
     }
     async rotateOnce(opts) {
         const removed = [];
         try {
-            const dir = journalDir(this.dshHome);
-            await mkdir(dir, { recursive: true, mode: 0o700 });
-            const live = journalPath(this.dshHome);
-            let liveSize;
+            await mkdir(this.dir, { recursive: true, mode: 0o700 });
+            const release = await acquireLock(this.lockPath);
             try {
-                liveSize = (await stat(live)).size;
-            }
-            catch {
-                // Nothing to roll.
-            }
-            // An empty live file carries no decision; rolling it would only grow the
-            // archive set that the retention window then has to pay for.
-            let rolled;
-            if (liveSize !== undefined && liveSize > 0) {
-                const target = await this.freeArchivePath(dir);
-                await rename(live, target);
-                rolled = target;
-                // The rename already happened, so a failed chmod must not escape to the
-                // outer catch: that would abandon retention and report no removals for
-                // a rotation that in fact succeeded. Log it and carry on.
+                let liveSize;
                 try {
-                    await chmod(target, 0o600);
-                }
-                catch (e) {
-                    console.error('[dsh-maestro-guard] journal archive chmod failed:', e?.message);
-                }
-            }
-            const retainFiles = opts.retainFiles ?? this.opts.retainFiles ?? DEFAULT_RETAIN_FILES;
-            const retainDays = opts.retainDays ?? this.opts.retainDays ?? DEFAULT_RETAIN_DAYS;
-            const dayCutoff = this.now() - retainDays * DAY_MS;
-            const archives = (await readdir(dir)).map(parseArchive).filter((a) => a !== undefined).sort(byAge);
-            for (let i = 0; i < archives.length; i++) {
-                const archive = archives[i];
-                const inFileWindow = i >= archives.length - retainFiles;
-                const inDayWindow = Date.parse(`${archive.date}T00:00:00.000Z`) >= dayCutoff;
-                if (inFileWindow || inDayWindow)
-                    continue;
-                const p = join(dir, archive.name);
-                // The archive THIS call created holds the whole rolled history.
-                if (p === rolled)
-                    continue;
-                try {
-                    await unlink(p);
-                    removed.push(p);
+                    liveSize = (await stat(this.livePath)).size;
                 }
                 catch {
-                    // Already gone (or unreadable): retention is best-effort.
+                    // Nothing to roll.
                 }
+                // An empty live file carries no decision; rolling it would only grow the
+                // archive set that the retention window then has to pay for.
+                let rolled;
+                if (liveSize !== undefined && liveSize > 0) {
+                    const target = await this.freeArchivePath();
+                    await rename(this.livePath, target);
+                    rolled = target;
+                    // The rename already happened, so a failed chmod must not escape to the
+                    // outer catch: that would abandon retention and report no removals for
+                    // a rotation that in fact succeeded. Log it and carry on.
+                    try {
+                        await chmod(target, 0o600);
+                    }
+                    catch (e) {
+                        console.error('[dsh-maestro-guard] journal archive chmod failed:', e?.message);
+                    }
+                }
+                const retainFiles = opts.retainFiles ?? this.opts.retainFiles ?? DEFAULT_RETAIN_FILES;
+                const retainDays = opts.retainDays ?? this.opts.retainDays ?? DEFAULT_RETAIN_DAYS;
+                const dayCutoff = this.now() - retainDays * DAY_MS;
+                const archives = (await readdir(this.dir)).map(parseArchive).filter((a) => a !== undefined).sort(byAge);
+                for (let i = 0; i < archives.length; i++) {
+                    const archive = archives[i];
+                    const inFileWindow = i >= archives.length - retainFiles;
+                    const inDayWindow = Date.parse(`${archive.date}T00:00:00.000Z`) >= dayCutoff;
+                    if (inFileWindow || inDayWindow)
+                        continue;
+                    const p = join(this.dir, archive.name);
+                    // The archive THIS call created holds the whole rolled history.
+                    if (p === rolled)
+                        continue;
+                    try {
+                        await unlink(p);
+                        removed.push(p);
+                    }
+                    catch {
+                        // Already gone (or unreadable): retention is best-effort.
+                    }
+                }
+            }
+            finally {
+                await release();
             }
         }
         catch (e) {
@@ -287,10 +360,11 @@ export class Journal {
      * Flush the counters every `intervalMs` and return the disposer that stops
      * it. The flush is periodic by design: the decision path only ever touches
      * the in-memory map. The timer is unref'd so a pending flush never keeps the
-     * host process alive. A disabled journal starts no timer at all.
+     * host process alive. A disabled journal or a `counters: false` instance
+     * starts no timer at all.
      */
     startFlush(intervalMs) {
-        if (!this.writesEnabled)
+        if (!this.writesEnabled || !this.countersEnabled)
             return () => { };
         const timer = setInterval(() => {
             void this.flushCounters();
@@ -309,7 +383,7 @@ export class Journal {
      * the archive set — and the retention windows that prune it — advances even
      * on a host that restarts daily. One `stat` is the only I/O; a missing live
      * file, or one already written today, is a silent no-op. A disabled journal
-     * rolls nothing, the same rule `append` and `startFlush` follow.
+     * or a `rotate: false` instance rolls nothing.
      *
      * The roll is named by the rotation clock (today), like every other rotation;
      * the file's contents are whatever accumulated since the last roll, so the
@@ -317,11 +391,11 @@ export class Journal {
      * contents.
      */
     async rotateIfStale() {
-        if (!this.writesEnabled)
+        if (!this.writesEnabled || !this.rotationEnabled)
             return [];
         let mtimeMs;
         try {
-            mtimeMs = (await stat(journalPath(this.dshHome))).mtimeMs;
+            mtimeMs = (await stat(this.livePath)).mtimeMs;
         }
         catch {
             // No live file: nothing to roll, and boot must not fail on it.
@@ -335,11 +409,11 @@ export class Journal {
      * Rotate once per `intervalMs` (default: one day) and return the disposer that
      * stops it. This is what makes `retainFiles`/`retainDays` take effect on a
      * long-running host, not just at boot. The timer is unref'd so a pending roll
-     * never keeps the host process alive, and a disabled journal starts no timer
-     * at all — the same reversible-disposer discipline as {@link startFlush}.
+     * never keeps the host process alive, and a disabled journal or a
+     * `rotate: false` instance starts no timer at all.
      */
     startDailyRotation(intervalMs = DAY_MS) {
-        if (!this.writesEnabled)
+        if (!this.writesEnabled || !this.rotationEnabled)
             return () => { };
         const timer = setInterval(() => {
             void this.rotate();
@@ -354,11 +428,11 @@ export class Journal {
         };
     }
     /** The first unused `journal-<today>[-<n>].jsonl` under `dir`. */
-    async freeArchivePath(dir) {
+    async freeArchivePath() {
         const date = dayOf(this.now());
         for (let seq = 0; seq < 1000; seq++) {
             const name = seq === 0 ? `journal-${date}.jsonl` : `journal-${date}-${seq}.jsonl`;
-            const candidate = join(dir, name);
+            const candidate = join(this.dir, name);
             try {
                 await stat(candidate);
             }
@@ -373,7 +447,7 @@ export class Journal {
         // `read()` and to retention forever. Truncate to a positive integer so the
         // name always lands in the `-<n>` slot.
         const seq = Math.max(1, Math.floor(this.now()));
-        return join(dir, `journal-${date}-${seq}.jsonl`);
+        return join(this.dir, `journal-${date}-${seq}.jsonl`);
     }
 }
 /**

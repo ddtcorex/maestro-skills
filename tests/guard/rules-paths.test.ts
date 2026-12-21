@@ -495,7 +495,7 @@ describe('guard.tamper recognizes the ~ / $HOME spellings of a guard path', () =
   }
   const runReal = (tool: string, args: unknown) =>
     classify({ tool, args, cwd: '/repo', settings: realSettings })
-  const journalRel = relative(homedir(), journalPath(dshHome))
+  const journalRel = relative(homedir(), journalPath())
   const markers = (rel: string) => [`~/${rel}`, '$HOME/' + rel, '$' + '{HOME}/' + rel]
 
   it('denies a mutation spelled with ~ / $HOME / ${HOME}', () => {

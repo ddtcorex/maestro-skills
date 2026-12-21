@@ -62,11 +62,13 @@ describe('defaultProtectedPaths', () => {
 })
 
 describe('guardConfigPaths', () => {
-  it('names the guard configuration under the given DSH home', () => {
-    const paths = guardConfigPaths('/home/u/' + DSH_DIR)
-    expect(paths.some((p) => p.endsWith('settings.json'))).toBe(true)
-    expect(paths.some((p) => p.endsWith('cordis.patch.yml'))).toBe(true)
-    expect(paths.every((p) => p.startsWith('/home/u/' + DSH_DIR + sep))).toBe(true)
+  it('names the DSH guard configuration under the given DSH home and the shared journal under the state dir', () => {
+    const paths = guardConfigPaths('/home/u/' + DSH_DIR, { XDG_STATE_HOME: '/home/u/.local/state' })
+    expect(paths).toContain('/home/u/' + DSH_DIR + '/dsh-maestro-config/settings.json')
+    expect(paths).toContain('/home/u/' + DSH_DIR + '/profiles/web/cordis.patch.yml')
+    expect(paths).toContain('/home/u/' + DSH_DIR + '/profiles/web/package.json')
+    expect(paths).toContain('/home/u/.local/state/maestro/guard/journal.jsonl')
+    expect(paths).toContain('/home/u/.local/state/maestro/guard/journal.lock')
   })
 })
 

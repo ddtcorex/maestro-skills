@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve, normalize } from 'node:path'
-import { journalDir, journalPath } from './journal.js'
+import { journalLockPath, journalPath } from './journal.js'
 
 /**
  * Path rules: the always-blocked credential locations, the guard's own
@@ -74,18 +74,20 @@ export function defaultProtectedPaths(dshHome?: string): string[] {
  *    guard (`@ddtcorex/dsh-maestro-guard` sits in its `dependencies` as a
  *    `link:`); the `cordis.patch.yml` beside it is a different file, and
  *    rewriting either one redirects or disables the guard on the next boot;
- * 4. the journal and the legacy ticket file beside it (`journalDir()`), because
- *    the spec's deny tier covers an attempt to truncate or remove the guard's
- *    own audit trail — an unlogged decision is not a lesser tamper.
+ * 4. the shared journal, its lock, and the legacy ticket file beside the old
+ *    DSH journal, because the spec's deny tier covers an attempt to truncate or
+ *    remove the guard's own audit trail — an unlogged decision is not a lesser
+ *    tamper.
  */
-export function guardConfigPaths(dshHome?: string): string[] {
+export function guardConfigPaths(dshHome?: string, env: NodeJS.ProcessEnv = process.env): string[] {
   const home = resolveHome(dshHome)
   return [
     join(home, 'dsh-maestro-config', 'settings.json'),
     join(home, 'profiles', 'web', 'cordis.patch.yml'),
     join(home, 'profiles', 'web', 'package.json'),
-    journalPath(dshHome),
-    join(journalDir(dshHome), 'legacy-pending.json'),
+    journalPath(env),
+    journalLockPath(env),
+    join(home, 'dsh-maestro-guard', 'legacy-pending.json'),
   ]
 }
 
