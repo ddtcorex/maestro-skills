@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { loadGuardConfig, repoRoot, type GuardConfig } from './config.js'
+import { loadGuardConfig, readProjectLayer, type GuardConfig, type ProjectLayer } from './config.js'
+import { targetRepos } from './repos.js'
 import { classifyAll, type ClassifyContext, type Verdict } from './rules.js'
 import { decide, renderReason } from './decide.js'
 import { redact } from './redact.js'
@@ -50,21 +51,25 @@ export function branchOf(dir: string): string | undefined {
 
 const TIER_RANK: Record<Tier, number> = { allow: 0, log: 1, ask: 2, deny: 3 }
 
-function rootsFor(cwd: string): string[] {
-  const root = repoRoot(cwd)
-  return root ? [root] : []
-}
+
 
 /** The one evaluation every adapter calls: classify every rule, resolve each level, strictest wins. */
 export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}): Promise<Evaluation> {
   const env = opts.env ?? process.env
   const cwd = call.cwd ?? process.cwd()
+  const repos = targetRepos({ tool: call.tool, args: call.args, cwd })
   let config = opts.config
   let problems = opts.problems ?? []
   if (config === undefined) {
-    const res = await loadGuardConfig({ cwd, env, surface: opts.surface })
+    const projectProblems: string[] = []
+    const projects: ProjectLayer[] = []
+    for (const root of repos) {
+      const layer = readProjectLayer(root, projectProblems)
+      if (layer) projects.push(layer)
+    }
+    const res = await loadGuardConfig({ cwd, env, surface: opts.surface, projects })
     config = res.config
-    problems = [...res.problems, ...problems]
+    problems = [...res.problems, ...projectProblems, ...problems]
   }
   const cfg = config
   const classifyFn = opts.classifyAllFn ?? classifyAll
@@ -76,7 +81,7 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
       branches: cfg.branches,
       secrets: cfg.secrets,
       locked: cfg.locked,
-      roots: rootsFor(cwd),
+      roots: repos,
     },
     branchOf: opts.branchOfFn ?? branchOf,
   })

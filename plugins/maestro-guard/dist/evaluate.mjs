@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { loadGuardConfig, repoRoot } from './config.mjs';
+import { loadGuardConfig, readProjectLayer } from './config.mjs';
+import { targetRepos } from './repos.mjs';
 import { classifyAll } from './rules.mjs';
 import { decide, renderReason } from './decide.mjs';
 import { redact } from './redact.mjs';
@@ -15,20 +16,24 @@ export function branchOf(dir) {
     }
 }
 const TIER_RANK = { allow: 0, log: 1, ask: 2, deny: 3 };
-function rootsFor(cwd) {
-    const root = repoRoot(cwd);
-    return root ? [root] : [];
-}
 /** The one evaluation every adapter calls: classify every rule, resolve each level, strictest wins. */
 export async function evaluateCall(call, opts = {}) {
     const env = opts.env ?? process.env;
     const cwd = call.cwd ?? process.cwd();
+    const repos = targetRepos({ tool: call.tool, args: call.args, cwd });
     let config = opts.config;
     let problems = opts.problems ?? [];
     if (config === undefined) {
-        const res = await loadGuardConfig({ cwd, env, surface: opts.surface });
+        const projectProblems = [];
+        const projects = [];
+        for (const root of repos) {
+            const layer = readProjectLayer(root, projectProblems);
+            if (layer)
+                projects.push(layer);
+        }
+        const res = await loadGuardConfig({ cwd, env, surface: opts.surface, projects });
         config = res.config;
-        problems = [...res.problems, ...problems];
+        problems = [...res.problems, ...projectProblems, ...problems];
     }
     const cfg = config;
     const classifyFn = opts.classifyAllFn ?? classifyAll;
@@ -40,7 +45,7 @@ export async function evaluateCall(call, opts = {}) {
             branches: cfg.branches,
             secrets: cfg.secrets,
             locked: cfg.locked,
-            roots: rootsFor(cwd),
+            roots: repos,
         },
         branchOf: opts.branchOfFn ?? branchOf,
     });

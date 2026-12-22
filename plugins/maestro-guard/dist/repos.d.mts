@@ -1,0 +1,12 @@
+import { type Segment } from './parse.mjs';
+/**
+ * Working directory of each segment, following `cd` and `git -C` in order.
+ * `undefined` when it cannot be read (a variable, `cd -`, `pushd`).
+ */
+export declare function segmentDirs(segs: Segment[], cwd?: string): Array<string | undefined>;
+/** The git roots a tool call works on, distinct. */
+export declare function targetRepos(call: {
+    tool: string;
+    args: unknown;
+    cwd?: string;
+}): string[];
