@@ -3,6 +3,8 @@ export type { Verdict, ClassifyContext } from './rules.mjs';
 export { decide, renderReason } from './decide.mjs';
 export { branchOf, evaluateCall } from './evaluate.mjs';
 export { segmentDirs, targetRepos } from './repos.mjs';
+export { readReceipt, receiptDir, runVerify, verifyStatus } from './verify.mjs';
+export type { Receipt } from './verify.mjs';
 export type { Evaluation, EvaluateOptions, Finding, GuardCall } from './evaluate.mjs';
 export { redact } from './redact.mjs';
 export { Journal, journalDir, journalLockPath, journalPath } from './journal.mjs';

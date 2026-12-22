@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGuardConfig, userConfigPath } from './config.mjs';
 import { evaluateCall } from './evaluate.mjs';
+import { runVerify, verifyStatus } from './verify.mjs';
 import { cleanPatterns, scanBlacklist, suggestFromHistory } from './blacklist.mjs';
 function isPlainObject(v) {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -79,6 +80,19 @@ export async function runCli(args, opts = {}) {
             target: first?.target ?? '',
         };
         return { code: 0, stdout: JSON.stringify(output) + '\n', stderr: '' };
+    }
+    if (command === 'verify') {
+        if (rest.includes('--status')) {
+            const status = verifyStatus(resolve(cwd));
+            if (status.error !== undefined) {
+                return { code: 2, stdout: '', stderr: `maestro-guard verify --status: ${status.error}\n` };
+            }
+            const ok = status.receipt !== undefined;
+            return { code: 0, stdout: ok ? `pass ${status.tree}\n` : `no pass for ${status.tree}\n`, stderr: '' };
+        }
+        const lines = [];
+        const code = await runVerify(resolve(cwd), { env, print: (line) => lines.push(line) });
+        return { code, stdout: lines.join('\n') + '\n', stderr: '' };
     }
     if (command === 'blacklist') {
         const configArg = flagValue(rest, '--config');
@@ -158,7 +172,7 @@ export async function runCli(args, opts = {}) {
     return {
         code: 1,
         stdout: '',
-        stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | blacklist [--config <file>] [--staged] [--suggest]>\n',
+        stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | verify [--status] | blacklist [--config <file>] [--staged] [--suggest]>\n',
     };
 }
 const isMain = (() => {

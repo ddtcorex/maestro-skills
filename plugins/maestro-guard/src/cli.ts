@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadGuardConfig, userConfigPath } from './config.js'
 import { evaluateCall } from './evaluate.js'
+import { runVerify, verifyStatus } from './verify.js'
 import { cleanPatterns, scanBlacklist, suggestFromHistory } from './blacklist.js'
 
 export interface CliOptions {
@@ -93,6 +94,20 @@ export async function runCli(args: string[], opts: CliOptions = {}): Promise<Cli
     return { code: 0, stdout: JSON.stringify(output) + '\n', stderr: '' }
   }
 
+  if (command === 'verify') {
+    if (rest.includes('--status')) {
+      const status = verifyStatus(resolve(cwd))
+      if (status.error !== undefined) {
+        return { code: 2, stdout: '', stderr: `maestro-guard verify --status: ${status.error}\n` }
+      }
+      const ok = status.receipt !== undefined
+      return { code: 0, stdout: ok ? `pass ${status.tree}\n` : `no pass for ${status.tree}\n`, stderr: '' }
+    }
+    const lines: string[] = []
+    const code = await runVerify(resolve(cwd), { env, print: (line) => lines.push(line) })
+    return { code, stdout: lines.join('\n') + '\n', stderr: '' }
+  }
+
   if (command === 'blacklist') {
     const configArg = flagValue(rest, '--config')
     let config: Record<string, unknown> = {}
@@ -166,7 +181,7 @@ export async function runCli(args: string[], opts: CliOptions = {}): Promise<Cli
   return {
     code: 1,
     stdout: '',
-    stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | blacklist [--config <file>] [--staged] [--suggest]>\n',
+    stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | verify [--status] | blacklist [--config <file>] [--staged] [--suggest]>\n',
   }
 }
 
