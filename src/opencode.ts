@@ -78,7 +78,7 @@ export async function evaluatePermission(
       journal ??= new Journal({ dir: journalDir(env), journal: evaluation.config.journal })
       if (evaluation.level === 'allow') continue
       for (const f of evaluation.findings) {
-        const outcome = f.level === 'journal'
+        const outcome = f.level === 'log'
           ? 'passed' as const
           : f.level === 'deny' || evaluation.level === 'deny'
             ? 'denied' as const

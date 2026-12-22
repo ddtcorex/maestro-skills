@@ -29,26 +29,26 @@ function git(cwd: string, ...args: string[]): string {
 
 describe('rules merge is safety-max', () => {
   it('lets the user lower a default tier', () => {
-    const r = resolveGuardConfig({ user: { rules: { 'secret.access': 'allow' } } })
-    expect(r.config.rules['secret.access']).toBe('allow')
+    const r = resolveGuardConfig({ user: { rules: { 'read-secret': 'allow' } } })
+    expect(r.config.rules['read-secret']).toBe('allow')
     expect(r.sources.rules).toBe('user')
   })
 
   it('lets the project raise above the user effective tier', () => {
     const r = resolveGuardConfig({
-      user: { rules: { 'secret.access': 'allow' } },
-      project: { rules: { 'secret.access': 'ask' } },
+      user: { rules: { 'read-secret': 'allow' } },
+      project: { rules: { 'read-secret': 'ask' } },
     })
-    expect(r.config.rules['secret.access']).toBe('ask')
+    expect(r.config.rules['read-secret']).toBe('ask')
   })
 
   it('ignores and reports a project tier lower than the user effective tier', () => {
     const r = resolveGuardConfig({
-      user: { rules: { 'secret.access': 'deny' } },
-      project: { rules: { 'secret.access': 'allow' } },
+      user: { rules: { 'read-secret': 'deny' } },
+      project: { rules: { 'read-secret': 'allow' } },
     })
-    expect(r.config.rules['secret.access']).toBe('deny')
-    expect(r.problems.some((p) => p.includes('secret.access'))).toBe(true)
+    expect(r.config.rules['read-secret']).toBe('deny')
+    expect(r.problems.some((p) => p.includes('read-secret'))).toBe(true)
   })
 })
 
@@ -132,14 +132,14 @@ describe('per-key validation', () => {
         unknownKey: true,
         protectedBranches: 'master',
         protectedPaths: ['/user/protected'],
-        rules: { 'pkg.publish': 'bogus', 'secret.access': 'journal' },
+        rules: { 'publish': 'bogus', 'read-secret': 'log' },
         workingDirContainment: { enabled: 'yes', spillReads: false },
       },
     })
     expect(r.config.protectedBranches).toEqual(DEFAULT_CONFIG.protectedBranches)
     expect(r.config.protectedPaths).toEqual(expect.arrayContaining(['/user/protected']))
-    expect(r.config.rules['pkg.publish']).toBe(DEFAULT_CONFIG.rules['pkg.publish'])
-    expect(r.config.rules['secret.access']).toBe('journal')
+    expect(r.config.rules['publish']).toBe(DEFAULT_CONFIG.rules['publish'])
+    expect(r.config.rules['read-secret']).toBe('log')
     expect(r.config.workingDirContainment.enabled).toBe(DEFAULT_CONFIG.workingDirContainment.enabled)
     expect(r.config.workingDirContainment.spillReads).toBe(false)
     expect(r.problems.length).toBeGreaterThanOrEqual(4)
@@ -164,9 +164,9 @@ describe('config files', () => {
   it('MAESTRO_GUARD_USER_CONFIG selects the user file', async () => {
     const dir = await tempDir()
     const user = join(dir, 'custom.json')
-    await writeFile(user, JSON.stringify({ rules: { 'secret.access': 'deny' } }))
+    await writeFile(user, JSON.stringify({ rules: { 'read-secret': 'deny' } }))
     const r = await loadGuardConfig({ cwd: dir, env: { MAESTRO_GUARD_USER_CONFIG: user } })
-    expect(r.config.rules['secret.access']).toBe('deny')
+    expect(r.config.rules['read-secret']).toBe('deny')
     expect(r.sources.rules).toBe('user')
     expect(userConfigPath({ MAESTRO_GUARD_USER_CONFIG: user })).toBe(user)
   })
@@ -179,7 +179,7 @@ describe('config files', () => {
     const dir = await tempDir()
     git(dir, 'init', '-q', '-b', 'main')
     await mkdir(join(dir, '.maestro'), { recursive: true })
-    await writeFile(join(dir, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'secret.access': 'deny' } }))
+    await writeFile(join(dir, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'read-secret': 'deny' } }))
     expect(projectConfigPath(dir)).toBe(join(dir, '.maestro', 'guard.json'))
     expect(projectConfigTracked(dir)).toBe(false)
     const r = await loadGuardConfig({
@@ -187,21 +187,21 @@ describe('config files', () => {
       env: { MAESTRO_GUARD_USER_CONFIG: join(dir, 'missing-user.json') },
     })
     expect(r.problems.some((p) => p.toLowerCase().includes('untracked'))).toBe(true)
-    expect(r.config.rules['secret.access']).toBe(DEFAULT_CONFIG.rules['secret.access'])
+    expect(r.config.rules['read-secret']).toBe(DEFAULT_CONFIG.rules['read-secret'])
   })
 
   it('applies a tracked project file on top of the user file', async () => {
     const dir = await tempDir()
     const user = join(dir, 'user.json')
-    await writeFile(user, JSON.stringify({ rules: { 'secret.access': 'allow' } }))
+    await writeFile(user, JSON.stringify({ rules: { 'read-secret': 'allow' } }))
     git(dir, 'init', '-q', '-b', 'main')
     await mkdir(join(dir, '.maestro'), { recursive: true })
-    await writeFile(join(dir, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'secret.access': 'ask' } }))
+    await writeFile(join(dir, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'read-secret': 'ask' } }))
     git(dir, 'add', '.maestro/guard.json')
     git(dir, 'commit', '-q', '-m', 'add guard config')
     expect(projectConfigTracked(dir)).toBe(true)
     const r = await loadGuardConfig({ cwd: dir, env: { MAESTRO_GUARD_USER_CONFIG: user } })
-    expect(r.config.rules['secret.access']).toBe('ask')
+    expect(r.config.rules['read-secret']).toBe('ask')
     expect(r.sources.rules).toBe('project')
   })
 })

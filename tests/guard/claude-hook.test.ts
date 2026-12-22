@@ -29,7 +29,7 @@ describe('Claude Code guard hook', () => {
   it('denies a protected push with the rule reason and journals the surface', async () => {
     const dir = await tempDir()
     execFileSync('git', ['init', '-q', '-b', 'master'], { cwd: dir })
-    const env = await envWithUser(dir, { rules: { 'git.push.protected': 'deny' } })
+    const env = await envWithUser(dir, { rules: { 'push-protected': 'deny' } })
     const out = await runClaudeHook(JSON.stringify({
       tool_name: 'Bash',
       tool_input: { command: 'git push origin master' },
@@ -39,9 +39,9 @@ describe('Claude Code guard hook', () => {
     const parsed = JSON.parse(out)
     expect(parsed.hookSpecificOutput.hookEventName).toBe('PreToolUse')
     expect(parsed.hookSpecificOutput.permissionDecision).toBe('deny')
-    expect(parsed.hookSpecificOutput.permissionDecisionReason).toContain('git.push.protected')
+    expect(parsed.hookSpecificOutput.permissionDecisionReason).toContain('push-protected')
     const entry = JSON.parse((await readFile(join(dir, 'state', 'journal.jsonl'), 'utf8')).trim().split('\n').pop()!)
-    expect(entry).toMatchObject({ surface: 'claude', rule: 'git.push.protected', tier: 'deny', outcome: 'denied' })
+    expect(entry).toMatchObject({ surface: 'claude', rule: 'push-protected', tier: 'deny', outcome: 'denied' })
   })
 
   it('returns empty output for a journal-tier call and records it', async () => {
@@ -54,7 +54,7 @@ describe('Claude Code guard hook', () => {
     }), { env })
     expect(out).toBe('')
     const entry = JSON.parse((await readFile(join(dir, 'state', 'journal.jsonl'), 'utf8')).trim())
-    expect(entry).toMatchObject({ surface: 'claude', rule: 'git.merge.protected', tier: 'journal', outcome: 'passed' })
+    expect(entry).toMatchObject({ surface: 'claude', rule: 'merge', tier: 'log', outcome: 'passed' })
   })
 
   it('asks with the reason for a protected-path read', async () => {
@@ -67,7 +67,7 @@ describe('Claude Code guard hook', () => {
     }), { env })
     const parsed = JSON.parse(out)
     expect(parsed.hookSpecificOutput.permissionDecision).toBe('ask')
-    expect(parsed.hookSpecificOutput.permissionDecisionReason).toContain('secret.access')
+    expect(parsed.hookSpecificOutput.permissionDecisionReason).toContain('read-secret')
   })
 
   it('denies malformed stdin with a deny JSON instead of failing open', async () => {
@@ -81,7 +81,7 @@ describe('Claude Code guard hook', () => {
 
   it('denies a payload with no tool_input instead of allowing it', async () => {
     const dir = await tempDir()
-    const env = await envWithUser(dir, { rules: { 'git.push.protected': 'deny' } })
+    const env = await envWithUser(dir, { rules: { 'push-protected': 'deny' } })
     const out = await runClaudeHook(JSON.stringify({ tool_name: 'Bash', cwd: dir }), { env })
     const parsed = JSON.parse(out)
     expect(parsed.hookSpecificOutput.permissionDecision).toBe('deny')
@@ -120,7 +120,7 @@ describe('Claude Code guard hook', () => {
   it('lets every call through when MAESTRO_GUARD_DISABLED=1', async () => {
     const dir = await tempDir()
     execFileSync('git', ['init', '-q', '-b', 'master'], { cwd: dir })
-    const env = { ...(await envWithUser(dir, { rules: { 'git.push.protected': 'deny' } })), MAESTRO_GUARD_DISABLED: '1' }
+    const env = { ...(await envWithUser(dir, { rules: { 'push-protected': 'deny' } })), MAESTRO_GUARD_DISABLED: '1' }
     const out = await runClaudeHook(JSON.stringify({
       tool_name: 'Bash',
       tool_input: { command: 'git push origin master' },

@@ -42,7 +42,7 @@ function mapTool(toolName, input) {
     }
 }
 function outcomeFor(f, evaluation) {
-    if (f.level === 'journal')
+    if (f.level === 'log')
         return 'passed';
     if (f.level === 'deny')
         return 'denied';
@@ -96,7 +96,7 @@ export async function runClaudeHook(raw, opts = {}) {
                 repo: f.repo, branch: f.branch, cwd, outcome: outcomeFor(f, evaluation),
             });
         }
-        if (evaluation.level === 'journal')
+        if (evaluation.level === 'log')
             return '';
         return hookDecision(evaluation.level === 'deny' ? 'deny' : 'ask', evaluation.reason);
     }

@@ -48,7 +48,7 @@ describe('per-surface process model', () => {
   it('an entry carries its surface', async () => {
     const dir = await tempDir()
     const j = new Journal({ dir, now: () => NOW })
-    await j.append({ surface: 'claude', tool: 'bash', rule: 'secret.access', tier: 'deny', target: 'x', outcome: 'denied' })
+    await j.append({ surface: 'claude', tool: 'bash', rule: 'read-secret', tier: 'deny', target: 'x', outcome: 'denied' })
     const line = JSON.parse((await readFile(live(dir), 'utf8')).trim())
     expect(line.surface).toBe('claude')
     expect((await j.read())[0].surface).toBe('claude')
@@ -71,7 +71,7 @@ describe('per-surface process model', () => {
   it('rotate: false never renames', async () => {
     const dir = await tempDir()
     const j = new Journal({ dir, now: () => NOW })
-    await j.append({ tool: 'bash', rule: 'r', tier: 'journal', target: 'x', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'r', tier: 'log', target: 'x', outcome: 'passed' })
     expect(await j.rotate()).toEqual([])
     expect(await readdir(dir)).toEqual(['journal.jsonl'])
     await utimes(live(dir), NOW / 1000 - 86_400, NOW / 1000 - 86_400)
@@ -84,11 +84,11 @@ describe('per-surface process model', () => {
     const rotator = new Journal({ dir, now: () => NOW, rotate: true })
     const a = new Journal({ dir, now: () => NOW })
     const b = new Journal({ dir, now: () => NOW })
-    await a.append({ tool: 'bash', rule: 'seed', tier: 'journal', target: 'seed', outcome: 'passed' })
+    await a.append({ tool: 'bash', rule: 'seed', tier: 'log', target: 'seed', outcome: 'passed' })
     const writes: Promise<void>[] = []
     for (let i = 0; i < 20; i++) {
-      writes.push(a.append({ tool: 'bash', rule: 'r', tier: 'journal', target: `a-${i}`, outcome: 'passed' }))
-      writes.push(b.append({ tool: 'bash', rule: 'r', tier: 'journal', target: `b-${i}`, outcome: 'passed' }))
+      writes.push(a.append({ tool: 'bash', rule: 'r', tier: 'log', target: `a-${i}`, outcome: 'passed' }))
+      writes.push(b.append({ tool: 'bash', rule: 'r', tier: 'log', target: `b-${i}`, outcome: 'passed' }))
     }
     const rotation = rotator.rotate()
     await Promise.all([...writes, rotation])

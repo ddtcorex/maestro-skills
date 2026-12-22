@@ -29,25 +29,25 @@ describe('evaluateCall', () => {
       { env: await envWithUser({}) },
     )
     expect(ev.level).toBe('ask')
-    expect(ev.findings.map((f) => f.ruleId)).toEqual(expect.arrayContaining(['git.merge.protected', 'git.push.protected']))
+    expect(ev.findings.map((f) => f.ruleId)).toEqual(expect.arrayContaining(['merge', 'push-protected']))
   })
 
   it('does not let an allowed rule switch off another rule in the same command', async () => {
     const ev = await evaluateCall(
       { tool: 'bash', args: { command: `cat ${CREDENTIAL} && git push origin master` }, cwd: '/repo' },
-      { env: await envWithUser({ rules: { 'secret.access': 'allow' } }) },
+      { env: await envWithUser({ rules: { 'read-secret': 'allow' } }) },
     )
     expect(ev.level).toBe('ask')
-    expect(ev.findings.map((f) => f.ruleId)).toContain('git.push.protected')
+    expect(ev.findings.map((f) => f.ruleId)).toContain('push-protected')
   })
 
   it('does not let allowing protected pushes also allow a force push', async () => {
     const ev = await evaluateCall(
       { tool: 'bash', args: { command: 'git push --force origin master' }, cwd: '/repo' },
-      { env: await envWithUser({ rules: { 'git.push.protected': 'allow' } }) },
+      { env: await envWithUser({ rules: { 'push-protected': 'allow' } }) },
     )
     expect(ev.level).toBe('ask')
-    expect(ev.findings.map((f) => f.ruleId)).toEqual(['git.push.force'])
+    expect(ev.findings.map((f) => f.ruleId)).toEqual(['push-force'])
   })
 
   it('keeps a guard file write a deny in a command that also merges', async () => {
@@ -56,7 +56,7 @@ describe('evaluateCall', () => {
       { env: await envWithUser({}) },
     )
     expect(ev.level).toBe('deny')
-    expect(ev.top.map((f) => f.ruleId)).toContain('guard.tamper')
+    expect(ev.top.map((f) => f.ruleId)).toContain('locked')
   })
 
   it('returns allow with no finding for an ordinary command', async () => {

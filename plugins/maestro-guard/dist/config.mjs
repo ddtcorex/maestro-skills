@@ -19,8 +19,8 @@ export const DEFAULT_CONFIG = {
     journal: { enabled: true, retainDays: 30, retainFiles: 14, allowCounters: true },
     workingDirContainment: { enabled: true, spillReads: true },
 };
-const TIER_RANK = { allow: 0, journal: 1, ask: 2, deny: 3 };
-const TOP_KEYS = new Set(['rules', 'protectedBranches', 'protectedPaths', 'guardPaths', 'journal', 'workingDirContainment', 'blacklist']);
+const TIER_RANK = { allow: 0, log: 1, ask: 2, deny: 3 };
+const TOP_KEYS = new Set(['rules', 'protectedBranches', 'protectedPaths', 'guardPaths', 'log', 'workingDirContainment', 'blacklist']);
 function isPlainObject(v) {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -73,7 +73,7 @@ function applyRules(raw, scope, config, sources, problems) {
     let touched = false;
     for (const [rule, value] of Object.entries(raw)) {
         if (typeof value !== 'string' || !TIERS.includes(value)) {
-            problems.push(`${scope} config rules.${rule} must be one of allow|journal|ask|deny; ignored`);
+            problems.push(`${scope} config rules.${rule} must be one of allow|log|ask|deny; ignored`);
             continue;
         }
         const tier = value;

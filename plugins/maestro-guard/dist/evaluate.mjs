@@ -14,7 +14,7 @@ export function branchOf(dir) {
         return undefined;
     }
 }
-const TIER_RANK = { allow: 0, journal: 1, ask: 2, deny: 3 };
+const TIER_RANK = { allow: 0, log: 1, ask: 2, deny: 3 };
 /** The one evaluation every adapter calls: classify every rule, resolve each level, strictest wins. */
 export async function evaluateCall(call, opts = {}) {
     const env = opts.env ?? process.env;

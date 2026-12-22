@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, resolveGuardConfig } from '../../plugins/maestro-guard/
 describe('guard defaults', () => {
   it('fills every schema field with safe defaults', () => {
     expect(DEFAULT_CONFIG.protectedBranches).toEqual(['master', 'main'])
-    expect(DEFAULT_CONFIG.rules['guard.tamper']).toBe('deny')
+    expect(DEFAULT_CONFIG.rules['push-unverified']).toBe('deny')
     expect(DEFAULT_CONFIG.journal).toEqual({ enabled: true, retainDays: 30, retainFiles: 14, allowCounters: true })
     expect(DEFAULT_CONFIG.workingDirContainment).toEqual({ enabled: true, spillReads: true })
   })
@@ -20,7 +20,7 @@ describe('guard defaults', () => {
   it('never mutates the exported defaults', () => {
     const before = JSON.parse(JSON.stringify(DEFAULT_CONFIG))
     resolveGuardConfig({
-      user: { rules: { 'pkg.publish': 'deny' }, protectedBranches: ['trunk'], protectedPaths: ['/x'], journal: { retainDays: 7 } },
+      user: { rules: { 'publish': 'deny' }, protectedBranches: ['trunk'], protectedPaths: ['/x'], journal: { retainDays: 7 } },
       project: { protectedBranches: ['release'] },
     })
     expect(DEFAULT_CONFIG).toEqual(before)

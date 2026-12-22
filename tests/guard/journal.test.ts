@@ -30,14 +30,14 @@ function enoent(): NodeJS.ErrnoException {
   return e
 }
 
-describe('journal', () => {
+describe('log', () => {
   it('appends one JSON line per decision, mode 0600, redacted marker set', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'j-'))
     const j = new Journal({ dir, now: () => 1_700_000_000_000 })
-    await j.append({ session: 's1', tool: 'bash', rule: 'git.push.protected', tier: 'ask',
+    await j.append({ session: 's1', tool: 'bash', rule: 'push-protected', tier: 'ask',
       target: 'git push origin main', outcome: 'rejected', askMs: 1200 })
     const line = JSON.parse((await readFile(live(dir), 'utf8')).trim())
-    expect(line.rule).toBe('git.push.protected')
+    expect(line.rule).toBe('push-protected')
     expect(line.tier).toBe('ask')
     expect(line.redacted).toBe(true)
     expect(line.ts).toBe(new Date(1_700_000_000_000).toISOString())
@@ -52,7 +52,7 @@ describe('journal', () => {
     const envAssignment = ['DEPLOY', '_TOKEN', '=', 'supersecretvalue'].join('')
     const j = new Journal({ dir, now: () => 1_700_000_000_000 })
     await j.append({
-      session: 's1', tool: 'bash', rule: 'secret.access', tier: 'deny',
+      session: 's1', tool: 'bash', rule: 'read-secret', tier: 'deny',
       target: `curl -H 'PRIVATE-TOKEN: ${registryToken}' https://git.example/api`,
       repo: envAssignment, branch: 'main', cwd: '/tmp/work',
       note: `credential surface: ${registryToken}`, outcome: 'denied',
@@ -91,7 +91,7 @@ describe('journal', () => {
     try {
       const j = new Journal({ dir, now: () => 1_700_000_000_000 })
       await expect(
-        j.append({ tool: 'bash', rule: 'r', tier: 'journal', target: 'x', note: { big: 1n } as unknown as string }),
+        j.append({ tool: 'bash', rule: 'r', tier: 'log', target: 'x', note: { big: 1n } as unknown as string }),
       ).resolves.toBeUndefined()
       expect(spy).toHaveBeenCalledTimes(1)
     } finally {

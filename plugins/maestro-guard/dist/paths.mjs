@@ -53,7 +53,7 @@ function normalizePath(p) {
  *    the DSH home and stays under the user home even when a `dshHome` is given.
  *
  * The guard's own configuration is deliberately NOT part of this list: it is
- * protected by the stricter `guard.tamper` deny rule, which reads
+ * protected by the stricter `locked` deny rule, which reads
  * `guardConfigPaths()` directly.
  */
 export function defaultProtectedPaths(dshHome) {
@@ -62,7 +62,7 @@ export function defaultProtectedPaths(dshHome) {
 }
 /**
  * The guard's own configuration files. A write to any of them is a tamper
- * attempt (`guard.tamper`, tier `deny`) — the classifier compares the raw
+ * attempt (`locked`, tier `deny`) — the classifier compares the raw
  * command text and the tool's path field against this list.
  *
  * Four families, all of them things whose edit silently changes what runs or

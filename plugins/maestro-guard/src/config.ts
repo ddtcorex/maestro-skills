@@ -56,8 +56,8 @@ export interface ResolveGuardConfigInput {
   project?: unknown
 }
 
-const TIER_RANK: Record<Tier, number> = { allow: 0, journal: 1, ask: 2, deny: 3 }
-const TOP_KEYS = new Set(['rules', 'protectedBranches', 'protectedPaths', 'guardPaths', 'journal', 'workingDirContainment', 'blacklist'])
+const TIER_RANK: Record<Tier, number> = { allow: 0, log: 1, ask: 2, deny: 3 }
+const TOP_KEYS = new Set(['rules', 'protectedBranches', 'protectedPaths', 'guardPaths', 'log', 'workingDirContainment', 'blacklist'])
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -120,7 +120,7 @@ function applyRules(
   let touched = false
   for (const [rule, value] of Object.entries(raw)) {
     if (typeof value !== 'string' || !TIERS.includes(value as Tier)) {
-      problems.push(`${scope} config rules.${rule} must be one of allow|journal|ask|deny; ignored`)
+      problems.push(`${scope} config rules.${rule} must be one of allow|log|ask|deny; ignored`)
       continue
     }
     const tier = value as Tier

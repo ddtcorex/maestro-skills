@@ -74,7 +74,7 @@ describe('journal counters and retention', () => {
     const j = new Journal({ dir, rotate: true, counters: true })
     j.count('', 'allow')
     j.count('', 'allow')
-    j.count('git.push.protected', 'ask')
+    j.count('push-protected', 'ask')
     await j.flushCounters()
     const entry = JSON.parse((await readFile(live(dir), 'utf8')).trim().split('\n').pop()!)
     expect(entry).toMatchObject({ rule: 'counters', tier: 'allow', target: 'counters' })
@@ -152,7 +152,7 @@ describe('journal counters and retention', () => {
   it('reads the newest archive and the live file, newest entry first', async () => {
     const dir = await tempDir()
     const j = new Journal({ dir, now: () => NOW, rotate: true, counters: true })
-    await j.append({ tool: 'bash', rule: 'old', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'old', tier: 'log', target: 'a', outcome: 'passed' })
     await j.rotate()
     await j.append({ tool: 'bash', rule: 'new', tier: 'ask', target: 'b', outcome: 'granted' })
     const entries = await j.read()
@@ -201,7 +201,7 @@ describe('journal counters and retention', () => {
     await mkdir(archives, { recursive: true })
     await writeFile(join(archives, 'journal-2026-01-01.jsonl'), '{"rule":"ancient"}\n')
     const j = new Journal({ dir, now: () => NOON, rotate: true, counters: true })
-    await j.append({ tool: 'bash', rule: 'rolled', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'rolled', tier: 'log', target: 'a', outcome: 'passed' })
     // Both windows are empty: without the guard the call would unlink the whole
     // rolled history it just created, in the same call.
     const removed = await j.rotate({ retainFiles: 0, retainDays: 0 })
@@ -216,7 +216,7 @@ describe('journal counters and retention', () => {
     const dir = await tempDir()
     const archives = dir
     const j = new Journal({ dir, now: () => NOON, rotate: true, counters: true })
-    await j.append({ tool: 'bash', rule: 'early', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'early', tier: 'log', target: 'a', outcome: 'passed' })
     fsCtl.race = true
     fsCtl.renames = 0
     fsCtl.delayMs = 30
@@ -246,7 +246,7 @@ describe('journal counters and retention', () => {
     }
     // A non-integer clock is what exposes the raw-interpolation fallback name.
     const j = new Journal({ dir, now: () => NOON + 0.5, rotate: true, counters: true })
-    await j.append({ tool: 'bash', rule: 'fallback', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'fallback', tier: 'log', target: 'a', outcome: 'passed' })
     await j.rotate({ retainFiles: 100_000, retainDays: 100_000 })
     expect((await j.read()).some((e) => e.rule === 'fallback')).toBe(true)
   })
@@ -257,7 +257,7 @@ describe('journal counters and retention', () => {
     await mkdir(archives, { recursive: true })
     await writeFile(join(archives, 'journal-2026-01-01.jsonl'), '{}\n')
     const j = new Journal({ dir, now: () => NOON, rotate: true, counters: true })
-    await j.append({ tool: 'bash', rule: 'rolled', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'rolled', tier: 'log', target: 'a', outcome: 'passed' })
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     fsCtl.failChmod = true
     const removed = await j.rotate({ retainFiles: 0, retainDays: 0 })
@@ -272,7 +272,7 @@ describe('journal counters and retention', () => {
   it('writes nothing and starts no flush when journal.enabled is false', async () => {
     const dir = await tempDir()
     const j = new Journal({ dir, now: () => NOW, rotate: true, counters: true, journal: { enabled: false } })
-    await j.append({ tool: 'bash', rule: 'r', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'r', tier: 'log', target: 'a', outcome: 'passed' })
     expect(existsSync(live(dir))).toBe(false)
     j.count('r', 'allow')
     await j.flushCounters()
@@ -292,7 +292,7 @@ describe('journal counters and retention', () => {
     await j.flushCounters()
     expect(existsSync(live(dir))).toBe(false)
     // Only the counters are off: an ordinary journal-tier append still lands.
-    await j.append({ tool: 'bash', rule: 'r', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'r', tier: 'log', target: 'a', outcome: 'passed' })
     expect(await lines(dir)).toHaveLength(1)
   })
 
@@ -348,14 +348,14 @@ describe('boot-time and daily retention', () => {
     expect(existsSync(live(dir))).toBe(false)
 
     // Last written yesterday: rolled into the dated archive, not copied.
-    await j.append({ tool: 'bash', rule: 'stale', tier: 'journal', target: 'a', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'stale', tier: 'log', target: 'a', outcome: 'passed' })
     await utimes(live(dir), YESTERDAY_UTC / 1000, YESTERDAY_UTC / 1000)
     expect(await j.rotateIfStale()).toEqual([])
     expect(await readdir(dir)).toContain('journal-2026-09-14.jsonl')
     expect(existsSync(live(dir))).toBe(false)
 
     // Written today: untouched, so the archive and the live file both survive.
-    await j.append({ tool: 'bash', rule: 'current', tier: 'journal', target: 'b', outcome: 'passed' })
+    await j.append({ tool: 'bash', rule: 'current', tier: 'log', target: 'b', outcome: 'passed' })
     await utimes(live(dir), TODAY_UTC / 1000, TODAY_UTC / 1000)
     expect(await j.rotateIfStale()).toEqual([])
     expect(existsSync(live(dir))).toBe(true)

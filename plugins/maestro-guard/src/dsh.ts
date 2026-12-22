@@ -135,7 +135,7 @@ export function createGuardHandler(deps: GuardDeps) {
         ...(outcome === undefined ? {} : { outcome }),
         ...(askMs === undefined ? {} : { askMs }),
       })
-    if (evaluation.level === 'journal') {
+    if (evaluation.level === 'log') {
       for (const f of evaluation.findings) await record(f, 'passed')
       return next()
     }

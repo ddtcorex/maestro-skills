@@ -11,8 +11,8 @@ import { DEFAULT_TIERS } from './rules.mjs';
  * handler passes `cfg.rules`, which is the fully-populated table
  * `DEFAULT_CONFIG` carries — every rule id appears there whether the user wrote
  * one or not. Honouring those entries as overrides made every classify-level
- * tier refinement unreachable: `pkg.publish` classifies a `--dry-run` as
- * `journal`, but the table's `pkg.publish: ask` default then won, so production
+ * tier refinement unreachable: `publish` classifies a `--dry-run` as
+ * `journal`, but the table's `publish: ask` default then won, so production
  * asked for a dry run while the corpus (asserting through `decide(v, {})`, a
  * shape no production code used) reported `journal`. An entry that DIFFERS from
  * `DEFAULT_TIERS` is an explicit user choice, and it raises or lowers the tier.

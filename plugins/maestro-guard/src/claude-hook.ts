@@ -54,7 +54,7 @@ function mapTool(toolName: string, input: Record<string, unknown>): { tool: stri
 }
 
 function outcomeFor(f: Finding, evaluation: Evaluation): 'passed' | 'denied' | undefined {
-  if (f.level === 'journal') return 'passed'
+  if (f.level === 'log') return 'passed'
   if (f.level === 'deny') return 'denied'
   return evaluation.level === 'deny' ? 'denied' : undefined
 }
@@ -107,7 +107,7 @@ export async function runClaudeHook(raw: string, opts: ClaudeHookOptions = {}): 
         repo: f.repo, branch: f.branch, cwd, outcome: outcomeFor(f, evaluation),
       })
     }
-    if (evaluation.level === 'journal') return ''
+    if (evaluation.level === 'log') return ''
     return hookDecision(evaluation.level === 'deny' ? 'deny' : 'ask', evaluation.reason)
   } catch (e) {
     const message = (e as Error)?.message ?? String(e)

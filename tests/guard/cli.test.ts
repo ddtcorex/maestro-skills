@@ -22,7 +22,7 @@ describe('maestro-guard show', () => {
     const dir = await tempDir()
     const user = join(dir, 'guard.json')
     await writeFile(user, JSON.stringify({
-      rules: { 'secret.access': 'deny' },
+      rules: { 'read-secret': 'deny' },
       cwdContainment: { enabled: false },
     }))
     const res = await runCli(['show', '--json'], {
@@ -31,7 +31,7 @@ describe('maestro-guard show', () => {
     })
     expect(res.code).toBe(0)
     const out = JSON.parse(res.stdout)
-    expect(out.config.rules['secret.access']).toBe('deny')
+    expect(out.config.rules['read-secret']).toBe('deny')
     expect(out.sources.rules).toBe('user')
     expect(out.problems.some((p: string) => p.includes('cwdContainment'))).toBe(true)
   })
@@ -39,14 +39,14 @@ describe('maestro-guard show', () => {
   it('prints sources and problems in human mode', async () => {
     const dir = await tempDir()
     const user = join(dir, 'guard.json')
-    await writeFile(user, JSON.stringify({ rules: { 'secret.access': 'allow' }, bogus: 1 }))
+    await writeFile(user, JSON.stringify({ rules: { 'read-secret': 'allow' }, bogus: 1 }))
     const res = await runCli(['show'], {
       cwd: dir,
       env: { MAESTRO_GUARD_USER_CONFIG: user, MAESTRO_GUARD_STATE_DIR: join(dir, 'state') },
     })
     expect(res.code).toBe(0)
     expect(res.stdout).toContain('sources')
-    expect(res.stdout).toContain('secret.access')
+    expect(res.stdout).toContain('read-secret')
     expect(res.stdout).toContain('bogus')
   })
 })
@@ -62,9 +62,9 @@ describe('maestro-guard check', () => {
     })
     expect(res.code).toBe(0)
     const out = JSON.parse(res.stdout)
-    expect(out.ruleId).toBe('git.push.protected')
+    expect(out.ruleId).toBe('push-protected')
     expect(out.tier).toBe('ask')
-    expect(out.reason).toContain('git.push.protected')
+    expect(out.reason).toContain('push-protected')
     expect(out.target).toContain('git push origin master')
   })
 
@@ -77,7 +77,7 @@ describe('maestro-guard check', () => {
       stdin: JSON.stringify({ tool: 'bash', args: { command: 'git push origin master' }, cwd: dir }),
     })
     expect(res.code).toBe(0)
-    expect(JSON.parse(res.stdout).ruleId).toBe('git.push.protected')
+    expect(JSON.parse(res.stdout).ruleId).toBe('push-protected')
   })
 })
 
@@ -86,7 +86,7 @@ describe('maestro-guard migrate', () => {
     version: 1,
     domains: {
       guard: {
-        rules: { 'git.merge.protected': null, 'fs.write.outside': 'allow', 'secret.access': 'allow' },
+        rules: { 'merge': null, 'write-outside': 'allow', 'read-secret': 'allow' },
         protectedBranches: ['master', 'main', 'develop', 'staging', 'preprod'],
         journal: { enabled: true, retainDays: 7, retainFiles: 3, allowCounters: false },
         workingDirContainment: { enabled: true, spillReads: false },
@@ -111,7 +111,7 @@ describe('maestro-guard migrate', () => {
     expect(res.code).toBe(0)
     const migrated = JSON.parse(await readFile(out, 'utf8'))
     expect(migrated.protectedBranches).toEqual(['master', 'main', 'develop', 'staging', 'preprod'])
-    expect(migrated.rules).toEqual({ 'fs.write.outside': 'allow', 'secret.access': 'allow' })
+    expect(migrated.rules).toEqual({ 'write-outside': 'allow', 'read-secret': 'allow' })
     expect(migrated.cwdContainment).toBeUndefined()
     expect(migrated.workingDirContainment).toEqual({ enabled: true, spillReads: false })
     expect(migrated.journal).toEqual({ enabled: true, retainDays: 7, retainFiles: 3, allowCounters: false })
