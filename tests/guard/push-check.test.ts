@@ -330,4 +330,12 @@ describe('push-unverified', () => {
       process.env.PATH = path
     }
   })
+
+  it('applies to a repository named through a literal variable', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    const push = { tool: 'bash', args: { command: `R=${f.repo}; git -C "$R" push origin f` }, cwd: f.base }
+    expect((await evaluateCall(push, { env: f.env })).level).toBe('deny')
+    await verifyNow(f.repo, f.env)
+    expect((await evaluateCall(push, { env: f.env })).level).toBe('allow')
+  })
 })

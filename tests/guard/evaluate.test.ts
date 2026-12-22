@@ -88,4 +88,28 @@ describe('evaluateCall', () => {
     )
     expect(ev.top.map((f) => f.ruleId)).toEqual(['read-secret'])
   })
+
+  it.each([
+    ['R=/srv/app; git -C "$R" push origin fix/x', 'allow', []],
+    ['R=/srv/app; git -C "$R" push origin --delete fix/x', 'allow', []],
+    ['R=/srv/app; git -C "$R" push', 'allow', []],
+    ['R=/srv/app; git -C "$R" push origin master', 'ask', ['push-protected']],
+    ['B=master; git push origin $B', 'ask', ['push-protected']],
+    ['F=--force; git push $F origin fix/x', 'ask', ['push-force']],
+  ])('judges a push by the literal value of its variables: %s', async (command, level, rules) => {
+    const ev = await evaluateCall(
+      { tool: 'bash', args: { command }, cwd: '/repo' },
+      { env: await envWithUser({}), branchOfFn: (dir) => (dir === '/srv/app' ? 'fix/x' : 'master') },
+    )
+    expect(ev.level).toBe(level)
+    expect(ev.top.map((f) => f.ruleId)).toEqual(rules)
+  })
+
+  it('denies a write to a locked file named through a variable', async () => {
+    const ev = await evaluateCall(
+      { tool: 'bash', args: { command: 'F=/srv/app/lock.txt; echo x > "$F"' }, cwd: '/repo' },
+      { env: await envWithUser({ locked: ['/srv/app/lock.txt'] }) },
+    )
+    expect(ev.level).toBe('deny')
+  })
 })

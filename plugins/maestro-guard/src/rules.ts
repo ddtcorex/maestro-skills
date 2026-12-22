@@ -87,6 +87,8 @@ export interface ClassifyContext {
   tool: string
   args: unknown
   cwd?: string
+  /** Working directory of each parsed segment (`segmentDirs`); read from the command text when absent. */
+  dirs?: Array<string | undefined>
   settings: RuleSettings
   branchOf?: (dir: string) => string | undefined
 }
@@ -324,7 +326,7 @@ function isImplicitRefspec(refspec: string): boolean {
  * checked out on. A branch that cannot be resolved is fail-closed: `cd "$D" &&
  * git push origin HEAD` must ask because the branch cannot be proven safe.
  */
-function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?: string): Verdict[] {
+function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, repo?: string): Verdict[] {
   const branches = ctx.settings.branches
   const out: Verdict[] = []
   if (namesProtectedBranch(seg, branches)) {
@@ -351,9 +353,6 @@ function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?:
   if (named) return out
   const explicit = seg.refspecs.slice(1).filter((r) => !isImplicitRefspec(r))
   if (explicit.length > 0) return out
-  // The repo the push actually runs in: `cd <dir>` / `git -C <dir>` when the
-  // command names one, the session cwd otherwise — never an empty-dir sentinel.
-  const repo = getCommandWorkingDir(command, cwd)
   const branch = repo === undefined ? undefined : ctx.branchOf?.(repo)
   if (branch !== undefined && branches.some((b) => b.toLowerCase() === branch.toLowerCase())) {
     out.push({ ruleId: 'push-protected', tier: 'ask', target: command, repo, branch })
@@ -861,7 +860,9 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
         out.push({ ruleId: 'unprotect-branch', tier: 'ask', target: command })
       }
       if (baseName(seg.verb) === 'git' && isPushSegment(seg)) {
-        const pushes = classifyPush(seg, command, ctx, cwd)
+        // The repo the push actually runs in: `cd <dir>` / `git -C <dir>` when the
+        // command names one, the session cwd otherwise, undefined when unreadable.
+        const pushes = classifyPush(seg, command, ctx, ctx.dirs ? ctx.dirs[i] : getCommandWorkingDir(command, cwd))
         out.push(...pushes)
         // An ambiguous segment cannot be proven to push a safe refspec, so it
         // is answered like an unprovable branch: ask, never allow.
