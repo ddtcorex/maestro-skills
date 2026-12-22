@@ -24,6 +24,8 @@ export interface Verdict {
     repo?: string;
     branch?: string;
     detail?: Record<string, string>;
+    /** Extra one-line explanation rendered after the target. */
+    message?: string;
 }
 export interface ClassifyContext {
     tool: string;

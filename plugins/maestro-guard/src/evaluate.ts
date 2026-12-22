@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { loadGuardConfig, readProjectLayer, type GuardConfig, type ProjectLayer } from './config.js'
-import { targetRepos } from './repos.js'
+import { segmentDirs, targetRepos } from './repos.js'
+import { checkPushes } from './push-check.js'
+import { extractCommandText, parseCommand, unwrapSegments } from './parse.js'
 import { classifyAll, type ClassifyContext, type Verdict } from './rules.js'
 import { decide, renderReason } from './decide.js'
 import { redact } from './redact.js'
@@ -85,6 +87,11 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
     },
     branchOf: opts.branchOfFn ?? branchOf,
   })
+  const command = extractCommandText(call.args)
+  if (command !== undefined) {
+    const segs = unwrapSegments(parseCommand(command))
+    verdicts.push(...checkPushes(segs, segmentDirs(segs, cwd), cfg.branches))
+  }
   const seen = new Set<string>()
   const findings: Finding[] = []
   for (const verdict of verdicts) {

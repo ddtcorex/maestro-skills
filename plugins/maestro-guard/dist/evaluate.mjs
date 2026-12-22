@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { loadGuardConfig, readProjectLayer } from './config.mjs';
-import { targetRepos } from './repos.mjs';
+import { segmentDirs, targetRepos } from './repos.mjs';
+import { checkPushes } from './push-check.mjs';
+import { extractCommandText, parseCommand, unwrapSegments } from './parse.mjs';
 import { classifyAll } from './rules.mjs';
 import { decide, renderReason } from './decide.mjs';
 import { redact } from './redact.mjs';
@@ -49,6 +51,11 @@ export async function evaluateCall(call, opts = {}) {
         },
         branchOf: opts.branchOfFn ?? branchOf,
     });
+    const command = extractCommandText(call.args);
+    if (command !== undefined) {
+        const segs = unwrapSegments(parseCommand(command));
+        verdicts.push(...checkPushes(segs, segmentDirs(segs, cwd), cfg.branches));
+    }
     const seen = new Set();
     const findings = [];
     for (const verdict of verdicts) {

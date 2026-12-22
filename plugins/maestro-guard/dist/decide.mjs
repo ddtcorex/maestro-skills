@@ -18,7 +18,8 @@ import { DEFAULT_TIERS } from './rules.mjs';
  * `DEFAULT_TIERS` is an explicit user choice, and it raises or lowers the tier.
  */
 export function decide(v, overrides) {
-    if (v.tier === 'deny')
+    // `locked` is not a rule: no setting lowers its deny.
+    if (v.ruleId === 'locked')
         return { tier: 'deny', ruleId: v.ruleId };
     const override = overrides[v.ruleId];
     if (override === undefined || override === DEFAULT_TIERS[v.ruleId]) {
@@ -34,5 +35,6 @@ export function decide(v, overrides) {
 export function renderReason(v, redactFn) {
     const where = [v.repo, v.branch].filter(Boolean).join(':');
     const head = `${v.ruleId}${where ? ` (${where})` : ''}`;
-    return `${head} :: ${redactFn(v.target).slice(0, 300)}`;
+    const base = `${head} :: ${redactFn(v.target).slice(0, 300)}`;
+    return v.message === undefined ? base : `${base} — ${redactFn(v.message)}`;
 }

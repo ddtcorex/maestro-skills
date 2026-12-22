@@ -20,7 +20,8 @@ import { DEFAULT_TIERS, type Verdict } from './rules.js'
  * `DEFAULT_TIERS` is an explicit user choice, and it raises or lowers the tier.
  */
 export function decide(v: Verdict, overrides: Partial<Record<string, Tier>>): { tier: Tier; ruleId: string } {
-  if (v.tier === 'deny') return { tier: 'deny', ruleId: v.ruleId }
+  // `locked` is not a rule: no setting lowers its deny.
+  if (v.ruleId === 'locked') return { tier: 'deny', ruleId: v.ruleId }
   const override = overrides[v.ruleId]
   if (override === undefined || override === DEFAULT_TIERS[v.ruleId]) {
     return { tier: v.tier, ruleId: v.ruleId }
@@ -36,5 +37,6 @@ export function decide(v: Verdict, overrides: Partial<Record<string, Tier>>): { 
 export function renderReason(v: Verdict, redactFn: (s: string) => string): string {
   const where = [v.repo, v.branch].filter(Boolean).join(':')
   const head = `${v.ruleId}${where ? ` (${where})` : ''}`
-  return `${head} :: ${redactFn(v.target).slice(0, 300)}`
+  const base = `${head} :: ${redactFn(v.target).slice(0, 300)}`
+  return v.message === undefined ? base : `${base} — ${redactFn(v.message)}`
 }

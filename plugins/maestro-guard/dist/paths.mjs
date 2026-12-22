@@ -88,6 +88,8 @@ export function guardConfigPaths(dshHome, env = process.env) {
         journalPath(env),
         journalLockPath(env),
         join(home, 'dsh-maestro-guard', 'legacy-pending.json'),
+        // Verification receipts live in every repository's git dir.
+        '.git/maestro-verify',
     ];
 }
 /**
