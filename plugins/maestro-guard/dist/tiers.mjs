@@ -1,1 +1,1 @@
-export const TIERS = ['allow', 'journal', 'ask', 'deny'];
+export const TIERS = ['allow', 'log', 'ask', 'deny'];

@@ -1,0 +1,140 @@
+import { existsSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { extractCommandText, extractPathField, parseCommand, unwrapSegments } from './parse.mjs';
+import { repoRoot } from './config.mjs';
+const OPERATORS = new Set(['&&', '||', ';', '|']);
+const SHELL_VERBS = new Set(['ash', 'bash', 'busybox', 'dash', 'ksh', 'sh', 'zsh']);
+function baseName(verb) {
+    if (verb === undefined)
+        return undefined;
+    const cut = verb.lastIndexOf('/');
+    return cut === -1 ? verb : verb.slice(cut + 1);
+}
+function expandToken(token) {
+    if (token === '~')
+        return homedir();
+    if (token.startsWith('~/'))
+        return join(homedir(), token.slice(2));
+    return token;
+}
+function canResolve(token) {
+    if (token === undefined || token === '')
+        return false;
+    if (OPERATORS.has(token))
+        return false;
+    if (token === '-')
+        return false;
+    return !/[$`*?]/.test(token);
+}
+function resolveDir(token, base) {
+    if (!canResolve(token))
+        return undefined;
+    const expanded = expandToken(token);
+    if (isAbsolute(expanded))
+        return resolve(expanded);
+    if (base === undefined)
+        return undefined;
+    return resolve(base, expanded);
+}
+/** `git -C <dir>` value of a git segment, or undefined. */
+function gitDir(seg, base) {
+    for (let i = 1; i < seg.argv.length; i++) {
+        const word = seg.argv[i];
+        if (word === '-C')
+            return resolveDir(seg.argv[i + 1], base);
+        if (word.startsWith('-C') && word.length > 2)
+            return resolveDir(word.slice(2), base);
+    }
+    return undefined;
+}
+/**
+ * Working directory of each segment, following `cd` and `git -C` in order.
+ * `undefined` when it cannot be read (a variable, `cd -`, `pushd`).
+ */
+export function segmentDirs(segs, cwd) {
+    let cur = cwd;
+    return segs.map((seg) => {
+        const verb = baseName(seg.verb);
+        if (verb === 'cd' || verb === 'pushd') {
+            if (verb === 'pushd') {
+                cur = undefined;
+                return undefined;
+            }
+            const target = resolveDir(seg.argv[1], cur);
+            cur = target;
+            return target;
+        }
+        if (verb === 'git') {
+            const dir = gitDir(seg, cur);
+            if (dir !== undefined)
+                return dir;
+            // A `git -C` whose target cannot be read stays unreadable.
+            if (seg.argv.includes('-C'))
+                return undefined;
+        }
+        return cur;
+    });
+}
+function hasUnreadableGitC(seg) {
+    return baseName(seg.verb) === 'git' && seg.argv.includes('-C');
+}
+function repoForPath(target, cwd) {
+    const expanded = expandToken(target.trim());
+    let cur = resolve(cwd, expanded);
+    if (existsSync(cur) && statSync(cur).isFile())
+        cur = dirname(cur);
+    for (;;) {
+        if (existsSync(cur)) {
+            const root = repoRoot(cur);
+            if (root)
+                return root;
+        }
+        const parent = dirname(cur);
+        if (parent === cur)
+            return undefined;
+        cur = parent;
+    }
+}
+/** The git roots a tool call works on, distinct. */
+export function targetRepos(call) {
+    const cwd = call.cwd ?? process.cwd();
+    const command = extractCommandText(call.args);
+    const roots = [];
+    const add = (dir) => {
+        if (!dir)
+            return;
+        const root = repoRoot(dir);
+        if (root && !roots.includes(root))
+            roots.push(root);
+    };
+    if (command !== undefined) {
+        const segs = unwrapSegments(parseCommand(command));
+        // A shell wrapper's inner segments are what actually run.
+        const expanded = segs.flatMap((s) => (s.verb !== undefined && SHELL_VERBS.has(baseName(s.verb) ?? '') ? [] : [s]));
+        const use = expanded.length > 0 ? expanded : segs;
+        const dirs = segmentDirs(use, cwd);
+        for (const dir of dirs)
+            add(dir);
+        if (roots.length === 0 && !commandNamesUnreadableDir(use, dirs))
+            add(cwd);
+        return roots;
+    }
+    const path = extractPathField(call.args);
+    if (path && path !== '') {
+        const root = repoForPath(path, cwd);
+        if (root)
+            roots.push(root);
+    }
+    return roots;
+}
+function commandNamesUnreadableDir(segs, dirs) {
+    return segs.some((seg, i) => {
+        const verb = baseName(seg.verb);
+        if ((verb === 'cd' || verb === 'pushd') && dirs[i] === undefined)
+            return true;
+        if (hasUnreadableGitC(seg) && dirs[i] === undefined)
+            return true;
+        return false;
+    });
+}

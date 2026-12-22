@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { Journal, type AskOutcome } from './journal.mjs';
-import { type GuardConfigV2 } from './config.mjs';
+import { type GuardConfig, type GuardResolution } from './config.mjs';
+import { branchOf } from './evaluate.mjs';
 import type { GuardToolExecution, GuardPreToolDecision } from './augment.mjs';
 /** DSH row id and channel declared by the profile patch. */
 export declare const GUARD_ROW_ID = "dsh-maestro-guard";
@@ -8,7 +9,8 @@ export declare const GUARD_CHANNEL = "/dsh-maestro-guard";
 export declare const DSH_SURFACE = "dsh";
 export interface GuardDeps {
     journal: Journal;
-    readConfig: (cwd?: string) => Promise<GuardConfigV2>;
+    readConfig?: (cwd?: string) => Promise<GuardConfig>;
+    readResolution?: (cwd?: string) => Promise<GuardResolution>;
     branchOf?: (dir: string) => string | undefined;
     requestApproval: (req: {
         agent?: unknown;
@@ -56,14 +58,7 @@ export declare function contractMismatch(exec: unknown): string | undefined;
  * decision (see `Journal.append`).
  */
 export declare function createGuardHandler(deps: GuardDeps): (exec: GuardToolExecution, next: () => Promise<GuardPreToolDecision>) => Promise<GuardPreToolDecision>;
-/**
- * Branch of the repo a command targets. The caller resolves the repo directory
- * itself (`git -C` / `cd` handling lives in `rules.ts`); an EMPTY directory is
- * the "no resolvable repo" sentinel and must never be turned into
- * `git -C ""`, which would silently resolve to the session cwd and re-create
- * the false positives the repo resolution exists to remove.
- */
-export declare function branchOf(dir: string): string | undefined;
+export { branchOf };
 declare const _default: {
     inject: readonly ['tools'];
     apply(ctx: Context): Promise<void>;

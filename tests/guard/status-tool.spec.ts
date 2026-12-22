@@ -37,8 +37,8 @@ async function setupWithOldestLine(junk: string) {
   const journal = new Journal({ dir, counters: true })
   await mkdir(dirname(live(dir)), { recursive: true })
   await writeFile(live(dir), `${junk}\n`)
-  await journal.append({ tool: 'bash', rule: 'git.push.protected', tier: 'ask', target: 'git push origin master', outcome: 'granted', askMs: 900 })
-  await journal.append({ tool: 'bash', rule: 'git.merge.protected', tier: 'journal', target: 'gh pr merge 5', outcome: 'passed' })
+  await journal.append({ tool: 'bash', rule: 'push-protected', tier: 'ask', target: 'git push origin master', outcome: 'granted', askMs: 900 })
+  await journal.append({ tool: 'bash', rule: 'merge', tier: 'log', target: 'gh pr merge 5', outcome: 'passed' })
   return { dir, journal, tools: createStatusTools({ journal, config: async () => CONFIG }) }
 }
 
@@ -49,23 +49,23 @@ async function setupWithOldestLine(junk: string) {
  */
 const CONFIG: GuardConfigV2 = {
   ...DEFAULT_CONFIG,
-  rules: { ...DEFAULT_CONFIG.rules, 'git.merge.protected': 'journal', 'git.push.protected': 'deny' },
+  rules: { ...DEFAULT_CONFIG.rules, 'merge': 'log', 'push-protected': 'deny' },
 }
 
 /** Two decisions, oldest first: an ask with an `askMs`, then a journal pass. */
 async function setup() {
   const dir = await tempDir()
   const journal = new Journal({ dir, counters: true })
-  await journal.append({ tool: 'bash', rule: 'git.push.protected', tier: 'ask', target: 'git push origin master', outcome: 'granted', askMs: 900 })
-  await journal.append({ tool: 'bash', rule: 'git.merge.protected', tier: 'journal', target: 'gh pr merge 5', outcome: 'passed' })
+  await journal.append({ tool: 'bash', rule: 'push-protected', tier: 'ask', target: 'git push origin master', outcome: 'granted', askMs: 900 })
+  await journal.append({ tool: 'bash', rule: 'merge', tier: 'log', target: 'gh pr merge 5', outcome: 'passed' })
   return { dir, journal, tools: createStatusTools({ journal, config: async () => CONFIG }) }
 }
 
 /** The two decisions above plus the periodic counter aggregate line. */
 async function setupWithCounters() {
   const built = await setup()
-  built.journal.count('git.push.protected', 'allow')
-  built.journal.count('git.push.protected', 'allow')
+  built.journal.count('push-protected', 'allow')
+  built.journal.count('push-protected', 'allow')
   await built.journal.flushCounters()
   return built
 }
@@ -75,11 +75,11 @@ describe('guard status tools', () => {
     const { tools } = await setup()
     const res = await tools.status()
     expect(res.ok).toBe(true)
-    expect(res.recent.map((e) => e.rule)).toEqual(['git.merge.protected', 'git.push.protected'])
+    expect(res.recent.map((e) => e.rule)).toEqual(['merge', 'push-protected'])
     expect(Date.parse(res.recent[0].ts)).toBeGreaterThanOrEqual(Date.parse(res.recent[1].ts))
     // The tier comes from the injected config, which overrides the defaults.
-    expect(res.rules['git.merge.protected']).toBe('journal')
-    expect(res.rules['git.push.protected']).toBe('deny')
+    expect(res.rules['merge']).toBe('log')
+    expect(res.rules['push-protected']).toBe('deny')
   })
 
   it('reports the journal file it reads and whether that journal writes', async () => {
@@ -88,7 +88,7 @@ describe('guard status tools', () => {
     expect(res.journalPath).toBe(live(dir))
     expect(res.enabled).toBe(true)
 
-    const quiet = new Journal({ dir: await tempDir(), journal: { enabled: false } })
+    const quiet = new Journal({ dir: await tempDir(), journal: { journalDays: 0 } })
     const off = await createStatusTools({ journal: quiet, config: async () => CONFIG }).status()
     // The boot flag is the truth about this instance, so it is read from the
     // journal rather than re-derived from the config block.
@@ -99,8 +99,8 @@ describe('guard status tools', () => {
     const { tools } = await setupWithCounters()
     const res = await tools.stats()
     expect(res.ok).toBe(true)
-    expect(res.byRule).toEqual({ 'git.push.protected': 1, 'git.merge.protected': 1 })
-    expect(res.byTier).toEqual({ ask: 1, journal: 1 })
+    expect(res.byRule).toEqual({ 'push-protected': 1, 'merge': 1 })
+    expect(res.byTier).toEqual({ ask: 1, log: 1 })
     expect(res.byOutcome).toEqual({ granted: 1, passed: 1 })
     expect(typeof res.since).toBe('string')
   })
@@ -120,7 +120,7 @@ describe('guard status tools', () => {
   it('computes askMs percentiles over the entries that carry one', async () => {
     const { journal, tools } = await setup()
     for (const askMs of [100, 200, 300, 400]) {
-      await journal.append({ tool: 'bash', rule: 'git.tag.release', tier: 'ask', target: `git tag v${askMs}`, outcome: 'granted', askMs })
+      await journal.append({ tool: 'bash', rule: 'release', tier: 'ask', target: `git tag v${askMs}`, outcome: 'granted', askMs })
     }
     const res = await tools.stats()
     // Samples are [100, 200, 300, 400, 900] — nearest rank. The `passed` entry
@@ -175,7 +175,7 @@ describe('guard status tools', () => {
     expect(statusValue.ok).toBe(true)
     const statusText = regs[0].output.render({}, statusValue)
     expect(statusText[0].type).toBe('text')
-    expect(statusText[0].text).toContain('git.merge.protected')
+    expect(statusText[0].text).toContain('merge')
 
     const statsText = regs[1].output.render({}, await regs[1].execute({}, {}))
     expect(statsText[0].text).toContain('byTier')
@@ -198,8 +198,8 @@ describe('guard status tools', () => {
     expect(() => regs[0].output.render({}, value)).not.toThrow()
     // The aggregate fold skips the fields the junk line does not carry.
     const stats: any = await regs[1].execute({}, {})
-    expect(stats.byRule).toEqual({ 'git.push.protected': 1, 'git.merge.protected': 1 })
-    expect(stats.byTier).toEqual({ ask: 1, journal: 1 })
+    expect(stats.byRule).toEqual({ 'push-protected': 1, 'merge': 1 })
+    expect(stats.byTier).toEqual({ ask: 1, log: 1 })
   })
 
   it('omits `since` when a foreign line is the OLDEST entry in the window', async () => {
@@ -208,7 +208,7 @@ describe('guard status tools', () => {
     const { journal, tools } = await setupWithOldestLine('{}')
     const stats: any = await tools.stats()
     expect(stats.ok).toBe(true)
-    expect(stats.byRule).toEqual({ 'git.push.protected': 1, 'git.merge.protected': 1 })
+    expect(stats.byRule).toEqual({ 'push-protected': 1, 'merge': 1 })
     // `{}` has no `ts`; assigning it would create an own `since: undefined`.
     expect('since' in stats).toBe(false)
     expect(undefinedPaths(stats)).toEqual([])
@@ -219,7 +219,7 @@ describe('guard status tools', () => {
   it('omits `since` for a non-string `ts` on the oldest entry', async () => {
     // Guards the fix against a weaker `!== undefined` reading: a corrupt line
     // can carry a null or numeric `ts`, which the string-typed schema rejects.
-    const { tools } = await setupWithOldestLine('{"ts":null,"rule":"git.push.protected"}')
+    const { tools } = await setupWithOldestLine('{"ts":null,"rule":"push-protected"}')
     const stats: any = await tools.stats()
     expect(stats.ok).toBe(true)
     expect('since' in stats).toBe(false)
@@ -257,7 +257,7 @@ describe('guard status tools', () => {
 
     const statsValue: any = await regs[1].execute({}, {})
     expect(statsValue.ok).toBe(true)
-    expect(statsValue.byRule).toEqual({ 'git.push.protected': 1, 'git.merge.protected': 1 })
+    expect(statsValue.byRule).toEqual({ 'push-protected': 1, 'merge': 1 })
     expect('since' in statsValue).toBe(false)
     expect(validateJsonSchemaValue(regs[1].output.schema, statsValue, 'value')).toEqual([])
   })
@@ -292,15 +292,15 @@ describe('guard stats — non-decision rows', () => {
   it('keeps the guard internal rows out of byRule and byTier', async () => {
     const { journal, tools } = await setup()
     for (const [rule, tier] of [
-      ['config-legacy', 'journal'],
-      ['guard.migration', 'journal'],
+      ['config-legacy', 'log'],
+      ['guard.migration', 'log'],
       ['policy.deny', 'deny'],
     ] as const) {
       await journal.append({ tool: 'guard', rule, tier, target: rule, outcome: 'passed' })
     }
     const res = await tools.stats()
-    expect(res.byRule).toEqual({ 'git.push.protected': 1, 'git.merge.protected': 1 })
-    expect(res.byTier).toEqual({ ask: 1, journal: 1 })
+    expect(res.byRule).toEqual({ 'push-protected': 1, 'merge': 1 })
+    expect(res.byTier).toEqual({ ask: 1, log: 1 })
     // byOutcome still counts every row: an operator must see that a policy deny
     // happened even though it is not a rule decision.
     expect(res.byOutcome).toEqual({ granted: 1, passed: 4 })

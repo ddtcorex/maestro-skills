@@ -1,6 +1,11 @@
-export { classify, RULE_IDS, DEFAULT_TIERS } from './rules.js'
+export { classify, classifyAll, RULE_IDS, DEFAULT_TIERS } from './rules.js'
 export type { Verdict, ClassifyContext } from './rules.js'
 export { decide, renderReason } from './decide.js'
+export { branchOf, evaluateCall } from './evaluate.js'
+export { segmentDirs, targetRepos } from './repos.js'
+export { readReceipt, receiptDir, runVerify, verifyStatus } from './verify.js'
+export type { Receipt } from './verify.js'
+export type { Evaluation, EvaluateOptions, Finding, GuardCall } from './evaluate.js'
 export { redact } from './redact.js'
 export { Journal, journalDir, journalLockPath, journalPath } from './journal.js'
 export type { JournalConfig, JournalEntry, JournalOptions } from './journal.js'
@@ -11,9 +16,10 @@ export {
   loadGuardConfig,
   projectConfigPath,
   projectConfigTracked,
+  parseVerify,
   resolveGuardConfig,
   userConfigPath,
 } from './config.js'
-export type { ConfigSource, GuardBlacklistConfig, GuardConfigV2, GuardResolution } from './config.js'
-export { parsePatternsMarkdown, scanBlacklist } from './blacklist.js'
+export type { ConfigSource, GuardConfig, GuardResolution, ProjectLayer, RuleId, VerifySetting } from './config.js'
+export { scanBlacklist } from './blacklist.js'
 export type { BlacklistHit, ScanBlacklistOptions, ScanBlacklistResult } from './blacklist.js'

@@ -52,7 +52,7 @@ function normalizePath(p: string): string {
  *    the DSH home and stays under the user home even when a `dshHome` is given.
  *
  * The guard's own configuration is deliberately NOT part of this list: it is
- * protected by the stricter `guard.tamper` deny rule, which reads
+ * protected by the stricter `locked` deny rule, which reads
  * `guardConfigPaths()` directly.
  */
 export function defaultProtectedPaths(dshHome?: string): string[] {
@@ -62,7 +62,7 @@ export function defaultProtectedPaths(dshHome?: string): string[] {
 
 /**
  * The guard's own configuration files. A write to any of them is a tamper
- * attempt (`guard.tamper`, tier `deny`) — the classifier compares the raw
+ * attempt (`locked`, tier `deny`) — the classifier compares the raw
  * command text and the tool's path field against this list.
  *
  * Four families, all of them things whose edit silently changes what runs or
@@ -88,6 +88,8 @@ export function guardConfigPaths(dshHome?: string, env: NodeJS.ProcessEnv = proc
     journalPath(env),
     journalLockPath(env),
     join(home, 'dsh-maestro-guard', 'legacy-pending.json'),
+    // Verification receipts live in every repository's git dir.
+    '.git/maestro-verify',
   ]
 }
 
@@ -118,13 +120,67 @@ export function pathSpellings(p: string, dshHome?: string): string[] {
   return [...out]
 }
 
+/** Spellings of one configured path: absolute, ~ forms, and relative to each root. */
+export function configuredSpellings(entry: string, roots: string[] = []): string[] {
+  const out = new Set<string>(pathSpellings(entry))
+  for (const root of roots) {
+    if (!root || !entry.startsWith(root + '/')) continue
+    out.add(entry.slice(root.length + 1))
+  }
+  return [...out]
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * True when `text` names one of the configured paths on a whole path segment:
+ * `.env.production` does not match `.env.production.example`.
+ */
+export function matchesConfiguredPath(text: string, entries: string[], roots: string[] = []): boolean {
+  if (!text) return false
+  for (const entry of entries) {
+    if (typeof entry !== 'string' || entry === '') continue
+    for (const spelling of configuredSpellings(entry, roots)) {
+      const re = new RegExp(`(^|[^A-Za-z0-9._-])${escapeRegExp(spelling)}(?![A-Za-z0-9._-])`)
+      if (re.test(text)) return true
+    }
+  }
+  return false
+}
+
+/** True when a file tool's target resolves to, or inside, one of the configured paths. */
+export function matchesConfiguredPathTarget(
+  target: string,
+  cwd: string | undefined,
+  entries: string[],
+  roots: string[] = [],
+): boolean {
+  if (!target || typeof target !== 'string') return false
+  if (matchesConfiguredPath(target, entries, roots)) return true
+  const resolved = resolve(expandHome(cwd ?? process.cwd()), expandHome(target.trim()))
+  for (const entry of entries) {
+    if (typeof entry !== 'string' || entry === '') continue
+    const expanded = expandHome(entry)
+    if (!isAbsolutePath(expanded)) continue
+    const abs = resolve(expanded)
+    if (resolved === abs || resolved.startsWith(abs + '/')) return true
+  }
+  return false
+}
+
+function isAbsolutePath(p: string): boolean {
+  return p.startsWith('/')
+}
+
 /**
  * True if path points to a blocked credential / secret location.
  * Covers: the DSH auth file (any expansion), the tunnel auth dir, the registry
  * token name, and the auth-file name as a substring.
- * `protectedPaths` are additional paths from config (`domains.guard.protectedPaths`)
- * — merged with the always-blocked names by the caller. The always-blocked
- * substrings stay blocked even when that list is empty.
+ * `protectedPaths` are additional paths from config — merged with the
+ * always-blocked names by the caller. The always-blocked substrings stay blocked
+ * even when that list is empty.
  */
 export function isBlockedPath(input: string, protectedPaths?: string[]): boolean {
   if (!input || typeof input !== 'string') return false

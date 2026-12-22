@@ -19,7 +19,7 @@
  *   node tests/tools/classify-corpus.mjs /tmp/old-build/lib/rules.js
  *
  * Reproducing the publish-runner positional fix claim (exactly one
- * row changes, allow → pkg.publish/ask):
+ * row changes, allow → publish/ask):
  *   pnpm build && node tests/tools/classify-corpus.mjs > /tmp/new.txt
  *   git stash && pnpm build && node tests/tools/classify-corpus.mjs > /tmp/old.txt
  *   git stash pop && pnpm build

@@ -153,3 +153,38 @@ describe('loop resolve', () => {
     expect(() => resolve({ project: { mutation: 'on' } })).toThrow('invalid project.mutation')
   })
 })
+
+describe('guard verify fallback', () => {
+  it('uses guard verify when loop.json has no checks key', () => {
+    expect(resolve({ guard: { verify: ['a'] } }).checks).toEqual(['a'])
+  })
+
+  it('keeps an explicit empty checks list', () => {
+    expect(resolve({ project: { checks: [] }, guard: { verify: ['a'] } }).checks).toEqual([])
+  })
+
+  it('keeps an explicit "ci" checks value', () => {
+    expect(resolve({ project: { checks: 'ci' }, guard: { verify: ['a'] } }).checks).toBe('ci')
+  })
+
+  it('throws on an invalid guard verify', () => {
+    expect(() => resolve({ guard: { verify: 'make test' } })).toThrow('invalid guard.verify')
+    expect(() => resolve({ guard: { verify: [] } })).toThrow('invalid guard.verify')
+    expect(() => resolve({ guard: { verify: ['a', 'a'] } })).toThrow('invalid guard.verify')
+  })
+
+  it('refuses an untracked guard.json', () => {
+    const repo = tmpRepo()
+    mkdirSync(join(repo, '.maestro'), { recursive: true })
+    writeFileSync(join(repo, '.maestro', 'guard.json'), '{}')
+    expect(() => readConfigs(repo)).toThrow('.maestro/guard.json is not tracked by git')
+  })
+
+  it('reads a staged guard.json and uses its verify list', () => {
+    const repo = tmpRepo()
+    mkdirSync(join(repo, '.maestro'), { recursive: true })
+    writeFileSync(join(repo, '.maestro', 'guard.json'), JSON.stringify({ verify: ['a', 'b'] }))
+    git(repo, 'add', '.maestro/guard.json')
+    expect(resolve(readConfigs(repo)).checks).toEqual(['a', 'b'])
+  })
+})

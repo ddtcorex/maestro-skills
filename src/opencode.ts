@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,13 +9,10 @@ import { parseFrontmatter } from './frontmatter.js'
 import { buildMap } from '../plugins/maestro-lean/map.mjs'
 import {
   Journal,
-  classify,
-  decide,
+  evaluateCall,
   guardDisabled,
   journalDir,
-  loadGuardConfig,
   redact,
-  renderReason,
 } from '../plugins/maestro-guard/dist/index.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -42,15 +38,6 @@ export interface OpenCodePermissionInput {
   resources?: ReadonlyArray<string>
   effect?: string
   message?: string
-}
-
-function branchOf(dir: string): string | undefined {
-  if (!dir) return undefined
-  try {
-    return execFileSync('git', ['branch', '--show-current'], { cwd: dir, timeout: 800, encoding: 'utf-8' }).trim() || undefined
-  } catch {
-    return undefined
-  }
 }
 
 /**
@@ -79,47 +66,34 @@ export async function evaluatePermission(
     if (!Array.isArray(target.resources) || !target.resources.every((r) => typeof r === 'string')) {
       throw new Error('permission payload carries no string resources array')
     }
-    const resolution = await loadGuardConfig({ cwd, env, surface: 'opencode' })
-    const cfg = resolution.config
-    const journal = new Journal({ dir: journalDir(env), journal: cfg.journal })
+    // Config-loaded journal gate is resolved per resource by evaluateCall.
+    let journal: Journal | undefined
     let denyReason: string | undefined
     let askReason: string | undefined
     for (const resource of target.resources) {
-      const verdict = classify({
-        tool: 'bash',
-        args: { command: resource },
-        cwd,
-        settings: {
-          protectedBranches: cfg.protectedBranches,
-          protectedPaths: cfg.protectedPaths,
-          guardPaths: cfg.guardPaths,
-          workingDirContainment: cfg.workingDirContainment,
-        },
-        branchOf,
-      })
-      const { tier } = decide(verdict, cfg.rules)
-      if (tier === 'allow') continue
-      if (tier === 'journal') {
+      const evaluation = await evaluateCall(
+        { tool: 'bash', args: { command: resource }, cwd },
+        { surface: 'opencode', env },
+      )
+      journal ??= new Journal({ dir: journalDir(env), journal: { journalDays: evaluation.config.journalDays } })
+      if (evaluation.level === 'allow') continue
+      for (const f of evaluation.findings) {
+        const outcome = f.level === 'log'
+          ? 'passed' as const
+          : f.level === 'deny' || evaluation.level === 'deny'
+            ? 'denied' as const
+            : undefined
         await journal.append({
-          surface: 'opencode', session: sessionID, tool: 'shell', rule: verdict.ruleId, tier,
-          target: verdict.target, repo: verdict.repo, branch: verdict.branch, cwd, outcome: 'passed',
+          surface: 'opencode', session: sessionID, tool: 'shell', rule: f.ruleId, tier: f.level,
+          target: f.target, repo: f.repo, branch: f.branch, cwd,
+          ...(outcome === undefined ? {} : { outcome }),
         })
+      }
+      if (evaluation.level === 'deny') {
+        if (denyReason === undefined) denyReason = evaluation.reason
         continue
       }
-      const reason = renderReason(verdict, redact)
-      if (tier === 'deny') {
-        await journal.append({
-          surface: 'opencode', session: sessionID, tool: 'shell', rule: verdict.ruleId, tier,
-          target: verdict.target, cwd, outcome: 'denied',
-        })
-        if (denyReason === undefined) denyReason = reason
-        continue
-      }
-      await journal.append({
-        surface: 'opencode', session: sessionID, tool: 'shell', rule: verdict.ruleId, tier,
-        target: verdict.target, repo: verdict.repo, branch: verdict.branch, cwd,
-      })
-      if (askReason === undefined) askReason = reason
+      if (evaluation.level === 'ask' && askReason === undefined) askReason = evaluation.reason
     }
     if (denyReason !== undefined) {
       target.effect = 'deny'

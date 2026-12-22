@@ -278,26 +278,6 @@ export function scanBlacklist(opts: ScanBlacklistOptions): ScanBlacklistResult {
   return scanRoots(base, opts, patterns, allowlist, excludes, secretPatterns)
 }
 
-/** Clean and parse the first-column backtick groups of a blacklist markdown table. */
-export function parsePatternsMarkdown(content: string): string[] {
-  const patterns: string[] = []
-  const skip = new Set(['ghp_', 'ghp_*', 'sk-', 'sk-*'])
-  const rowRe = /^\|([^|\n]*)\|/gm
-  let m: RegExpExecArray | null
-  while ((m = rowRe.exec(content)) !== null) {
-    for (const g of m[1].matchAll(/`([^`]+)`/g)) {
-      const raw = g[1].trim()
-      const clean = raw.split(/\s/)[0].split('(')[0].trim()
-      if (!clean || clean.length < 2 || clean.startsWith('<')) continue
-      if (clean === 'pub/media') continue
-      if (skip.has(clean) || clean.includes('*')) continue
-      if (/^[A-Z][A-Z0-9_]*$/.test(clean)) continue
-      patterns.push(clean)
-    }
-  }
-  return [...new Set(patterns)]
-}
-
 const SUGGEST_ALLOWED = new Set([
   'example-project', 'my-project', 'acme-shop', 'example', 'workspace', 'maestro', 'govard', 'magento2',
   'deepseek', 'harness', 'dsh-maestro', 'maestro-skills', 'config-lib', 'feat', 'fix', 'docs', 'chore',

@@ -28,7 +28,7 @@ async function writeFiles(root: string, files: Record<string, string>) {
 
 async function envFor(dir: string, patterns?: string[]) {
   const user = join(dir, 'guard.json')
-  await writeFile(user, JSON.stringify(patterns ? { blacklist: { patterns, placeholders: {} } } : {}))
+  await writeFile(user, JSON.stringify(patterns ? { blacklist: patterns } : {}))
   return { MAESTRO_GUARD_USER_CONFIG: user, MAESTRO_GUARD_STATE_DIR: join(dir, 'state') }
 }
 
@@ -191,19 +191,34 @@ describe('maestro-guard blacklist CLI', () => {
     expect(res.stdout).toContain('example-secret-slug')
   })
 
-  it('falls back to --patterns-file markdown first-column backticks', async () => {
+  it('exits 1 and says where to add words when the owner list is empty', async () => {
     const base = await tempDir()
     const root = join(base, 'repo')
     await mkdir(root, { recursive: true })
     await writeFiles(root, { 'notes.txt': `${WORD}\n` })
-    const patternsFile = join(base, 'words.md')
-    await writeFile(patternsFile, `| Pattern | Placeholder |\n|---|---|\n| \`${WORD}\` | example-placeholder |\n`)
     const config = await writeConfig(base, { roots: ['repo'] })
-    const res = await runCli(['blacklist', '--config', config, '--patterns-file', patternsFile], {
+    const res = await runCli(['blacklist', '--config', config], {
       cwd: base,
       env: await envFor(base),
     })
     expect(res.code).toBe(1)
-    expect(res.stdout).toContain(WORD)
+    expect(res.stderr).toContain('blacklist')
   })
+
+  it('without --config scans tracked files of the current repository and ignores untracked ones', async () => {
+    const base = await tempDir()
+    const repo = join(base, 'repo')
+    await mkdir(repo, { recursive: true })
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo })
+    await writeFiles(repo, { 'tracked.txt': `${WORD}\n`, 'untracked.txt': `${WORD}\n` })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', 'tracked.txt'], { cwd: repo })
+    const res = await runCli(['blacklist'], {
+      cwd: repo,
+      env: await envFor(base, [WORD]),
+    })
+    expect(res.code).toBe(1)
+    expect(res.stdout).toContain('tracked.txt')
+    expect(res.stdout).not.toContain('untracked.txt')
+  })
+
 })

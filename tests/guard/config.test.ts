@@ -1,12 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { DEFAULT_CONFIG, resolveGuardConfig } from '../../plugins/maestro-guard/src/config.js'
+import { DEFAULT_CONFIG, parseVerify, resolveGuardConfig } from '../../plugins/maestro-guard/src/config.js'
+import { defaultProtectedPaths, guardConfigPaths } from '../../plugins/maestro-guard/src/paths.js'
 
 describe('guard defaults', () => {
-  it('fills every schema field with safe defaults', () => {
-    expect(DEFAULT_CONFIG.protectedBranches).toEqual(['master', 'main'])
-    expect(DEFAULT_CONFIG.rules['guard.tamper']).toBe('deny')
-    expect(DEFAULT_CONFIG.journal).toEqual({ enabled: true, retainDays: 30, retainFiles: 14, allowCounters: true })
-    expect(DEFAULT_CONFIG.workingDirContainment).toEqual({ enabled: true, spillReads: true })
+  it('fills every key with safe defaults', () => {
+    expect(DEFAULT_CONFIG.branches).toEqual(['master', 'main'])
+    expect(DEFAULT_CONFIG.secrets).toEqual(defaultProtectedPaths())
+    expect(DEFAULT_CONFIG.locked).toEqual(guardConfigPaths())
+    expect(DEFAULT_CONFIG.rules['push-unverified']).toBe('deny')
+    expect(DEFAULT_CONFIG.journalDays).toBe(30)
+    expect(DEFAULT_CONFIG.blacklist).toEqual([])
+    expect(DEFAULT_CONFIG.verify).toBeUndefined()
   })
 
   it('resolveGuardConfig({}) returns the defaults without aliasing them', () => {
@@ -20,8 +24,8 @@ describe('guard defaults', () => {
   it('never mutates the exported defaults', () => {
     const before = JSON.parse(JSON.stringify(DEFAULT_CONFIG))
     resolveGuardConfig({
-      user: { rules: { 'pkg.publish': 'deny' }, protectedBranches: ['trunk'], protectedPaths: ['/x'], journal: { retainDays: 7 } },
-      project: { protectedBranches: ['release'] },
+      user: { rules: { publish: 'deny' }, branches: ['trunk'], secrets: ['/x'], journalDays: 7 },
+      project: { branches: ['release'] },
     })
     expect(DEFAULT_CONFIG).toEqual(before)
   })
@@ -35,30 +39,14 @@ describe('guard defaults', () => {
   })
 })
 
-describe('journal retention windows are validated', () => {
-  it('falls back to the built-in windows for an invalid value', () => {
-    for (const bad of ['30', NaN, 0, -1, Infinity, null, {}, true, 0.5] as unknown[]) {
-      const r = resolveGuardConfig({ user: { journal: { retainDays: bad, retainFiles: bad } } })
-      expect(r.config.journal.retainDays, `retainDays=${String(bad)}`).toBe(DEFAULT_CONFIG.journal.retainDays)
-      expect(r.config.journal.retainFiles, `retainFiles=${String(bad)}`).toBe(DEFAULT_CONFIG.journal.retainFiles)
-      expect(r.problems.length).toBeGreaterThan(0)
-    }
+describe('parseVerify', () => {
+  it('accepts a non-empty array of non-empty distinct strings', () => {
+    expect(parseVerify(['make test', 'make build'])).toEqual({ steps: ['make test', 'make build'] })
   })
 
-  it('keeps a valid window and the journal booleans', () => {
-    const r = resolveGuardConfig({ user: { journal: { enabled: false, allowCounters: false, retainDays: 7, retainFiles: 3 } } })
-    expect(r.config.journal).toEqual({ enabled: false, allowCounters: false, retainDays: 7, retainFiles: 3 })
-  })
-
-  it('replaces only the window that was supplied', () => {
-    const r = resolveGuardConfig({ user: { journal: { retainDays: 7 } } })
-    expect(r.config.journal.retainDays).toBe(7)
-    expect(r.config.journal.retainFiles).toBe(DEFAULT_CONFIG.journal.retainFiles)
-  })
-
-  it('falls back for a non-boolean enabled/allowCounters', () => {
-    const r = resolveGuardConfig({ user: { journal: { enabled: 'no', allowCounters: 0 } } })
-    expect(r.config.journal.enabled).toBe(DEFAULT_CONFIG.journal.enabled)
-    expect(r.config.journal.allowCounters).toBe(DEFAULT_CONFIG.journal.allowCounters)
+  it('rejects an empty array, a string and duplicates', () => {
+    expect(parseVerify([])).toHaveProperty('error')
+    expect(parseVerify('make test')).toHaveProperty('error')
+    expect(parseVerify(['a', 'a'])).toHaveProperty('error')
   })
 })

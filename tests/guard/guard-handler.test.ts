@@ -37,9 +37,9 @@ describe('createGuardHandler', () => {
     const { handler, next, asked, dir } = await setup('granted')
     const res = await handler({ name: 'bash', args: { command: 'git push origin master' } } as any, next)
     expect(res.kind).toBe('allow')
-    expect(asked[0]).toContain('git.push.protected')
+    expect(asked[0]).toContain('push-protected')
     const entry = JSON.parse((await readFile(live(dir), 'utf8')).trim().split('\n')[0])
-    expect(entry).toMatchObject({ surface: 'dsh', rule: 'git.push.protected', tier: 'ask', outcome: 'granted' })
+    expect(entry).toMatchObject({ surface: 'dsh', rule: 'push-protected', tier: 'ask', outcome: 'granted' })
     expect(typeof entry.askMs).toBe('number')
   })
 
@@ -47,7 +47,7 @@ describe('createGuardHandler', () => {
     const { handler, next, dir } = await setup('rejected')
     const res = await handler({ name: 'bash', args: { command: 'git push origin master' } } as any, next)
     expect(res.kind).toBe('deny')
-    expect((res as any).reason).toContain('git.push.protected')
+    expect((res as any).reason).toContain('push-protected')
     const entry = JSON.parse((await readFile(live(dir), 'utf8')).trim().split('\n')[0])
     expect(entry.outcome).toBe('rejected')
   })
@@ -66,7 +66,7 @@ describe('createGuardHandler', () => {
     expect(res.kind).toBe('allow')
     expect(asked).toHaveLength(0)
     const entry = JSON.parse((await readFile(live(dir), 'utf8')).trim())
-    expect(entry).toMatchObject({ rule: 'git.merge.protected', tier: 'journal' })
+    expect(entry).toMatchObject({ rule: 'merge', tier: 'log' })
   })
 
   // The deleted `sandbox`/`command-scope` suites exercised the same pipeline
@@ -76,14 +76,14 @@ describe('createGuardHandler', () => {
     const { handler, next, asked } = await setup('granted')
     const res = await handler({ name: 'read', args: { file_path: defaultProtectedPaths()[0] } } as any, next)
     expect(res).toEqual({ kind: 'allow' })
-    expect(asked[0]).toContain('secret.access')
+    expect(asked[0]).toContain('read-secret')
   })
 
   it('denies a protected-path read the human rejects', async () => {
     const { handler, next } = await setup('rejected')
     const res = await handler({ name: 'read', args: { file_path: defaultProtectedPaths()[0] } } as any, next)
     expect(res.kind).toBe('deny')
-    expect(String((res as any).reason)).toMatch(/secret\.access/)
+    expect(String((res as any).reason)).toMatch(/read-secret/)
   })
 
   // Deleted `sandbox` suite: its publish ask/grant/deny pair, pinned through the
@@ -93,16 +93,16 @@ describe('createGuardHandler', () => {
     const { handler, next, asked, dir } = await setup('granted')
     const res = await handler({ name: 'bash', args: { command: 'pnpm publish' } } as any, next)
     expect(res).toEqual({ kind: 'allow' })
-    expect(asked[0]).toContain('pkg.publish')
+    expect(asked[0]).toContain('publish')
     const entry = JSON.parse((await readFile(live(dir), 'utf8')).trim().split('\n')[0])
-    expect(entry).toMatchObject({ rule: 'pkg.publish', tier: 'ask', outcome: 'granted' })
+    expect(entry).toMatchObject({ rule: 'publish', tier: 'ask', outcome: 'granted' })
   })
 
   it('denies a package publish the human rejects', async () => {
     const { handler, next, asked } = await setup('rejected')
     const res = await handler({ name: 'bash', args: { command: 'npm publish' } } as any, next)
     expect(res.kind).toBe('deny')
-    expect(String((res as any).reason)).toMatch(/pkg\.publish/)
+    expect(String((res as any).reason)).toMatch(/publish/)
     expect(asked).toHaveLength(1)
   })
 
@@ -170,7 +170,7 @@ describe('createGuardHandler — branch scope with real repositories', () => {
     }
     const res = await handler(payload, async () => ({ kind: 'allow' as const }))
     expect(res.kind).toBe('deny')
-    expect(String((res as any).reason)).toMatch(/git\.push\.protected/)
+    expect(String((res as any).reason)).toMatch(/push-protected/)
   })
 
   // Deleted `unknown-working-dir` suite: an unreadable cd target must not
@@ -185,7 +185,7 @@ describe('createGuardHandler — branch scope with real repositories', () => {
     }
     const res = await handler(payload, async () => ({ kind: 'allow' as const }))
     expect(res.kind).toBe('deny')
-    expect(String((res as any).reason)).toMatch(/git\.push\.protected/)
+    expect(String((res as any).reason)).toMatch(/push-protected/)
   })
 
   it('resolves no branch for a directory the caller could not resolve', () => {
@@ -215,7 +215,7 @@ describe('createGuardHandler — runtime contract and the approval error note', 
       async () => ({ kind: 'allow' as const }),
     )
     expect(res).toEqual({ kind: 'allow' })
-    expect(asked[0]).toContain('git.push.protected')
+    expect(asked[0]).toContain('push-protected')
   })
 
   it('denies and journals contract-mismatch when the arguments field is renamed away', async () => {

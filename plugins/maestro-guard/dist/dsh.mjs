@@ -1,10 +1,6 @@
-import { execSync } from 'node:child_process';
 import { Journal } from './journal.mjs';
-import { redact } from './redact.mjs';
-import { classify } from './rules.mjs';
-import { decide, renderReason } from './decide.mjs';
 import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig } from './config.mjs';
-import { apply as applyFullScan } from './full-scan-tool.mjs';
+import { branchOf, evaluateCall } from './evaluate.mjs';
 import { applyStatusTools } from './status-tool.mjs';
 import { makePreExecuteGuard } from './self-kill-guard.mjs';
 /** DSH row id and channel declared by the profile patch. */
@@ -92,66 +88,55 @@ export function createGuardHandler(deps) {
         const args = exec.args ?? exec.arguments;
         const cwd = exec.agent?.session?.header?.cwd;
         const session = exec.agent?.session?.id;
-        const cfg = await deps.readConfig(cwd).catch(() => DEFAULT_CONFIG);
-        const settings = {
-            protectedBranches: cfg.protectedBranches,
-            protectedPaths: cfg.protectedPaths,
-            guardPaths: cfg.guardPaths,
-            // Part of the per-call read (unlike the boot-time journal block), so a
-            // `workingDirContainment` change takes effect on the next tool call.
-            workingDirContainment: cfg.workingDirContainment,
-        };
-        const verdict = classify({ tool, args, cwd, settings, branchOf: deps.branchOf });
-        const { tier } = decide(verdict, cfg.rules);
-        if (tier === 'allow') {
+        const resolved = deps.readResolution
+            ? await deps.readResolution(cwd).catch(() => ({ config: DEFAULT_CONFIG, problems: [] }))
+            : { config: await (deps.readConfig?.(cwd) ?? Promise.resolve(DEFAULT_CONFIG)).catch(() => DEFAULT_CONFIG), problems: [] };
+        const evaluation = await evaluateCall({ tool, args, cwd }, { surface, env: process.env, config: resolved.config, problems: resolved.problems, branchOfFn: deps.branchOf ?? branchOf });
+        if (evaluation.level === 'allow') {
             // In-memory only: the count is what the periodic flush below persists, so
             // an ordinary command stays off the journal's I/O path (see `startFlush`).
-            deps.journal.count(verdict.ruleId, tier);
+            deps.journal.count(evaluation.top[0]?.ruleId ?? '', evaluation.level);
             return next();
         }
-        if (tier === 'journal') {
-            await deps.journal.append({ surface, session, tool, rule: verdict.ruleId, tier, target: verdict.target, repo: verdict.repo, branch: verdict.branch, cwd, outcome: 'passed' });
+        const record = (f, outcome, askMs) => deps.journal.append({
+            surface, session, tool, rule: f.ruleId, tier: f.level, target: f.target, repo: f.repo, branch: f.branch, cwd,
+            ...(outcome === undefined ? {} : { outcome }),
+            ...(askMs === undefined ? {} : { askMs }),
+        });
+        if (evaluation.level === 'log') {
+            for (const f of evaluation.findings)
+                await record(f, 'passed');
             return next();
         }
-        const reason = renderReason(verdict, redact);
-        if (tier === 'deny') {
-            await deps.journal.append({ surface, session, tool, rule: verdict.ruleId, tier, target: verdict.target, cwd, outcome: 'denied' });
-            return { kind: 'deny', reason };
+        if (evaluation.level === 'deny') {
+            for (const f of evaluation.findings)
+                await record(f, f.level === 'deny' || f.level === 'ask' ? 'denied' : 'passed');
+            return { kind: 'deny', reason: evaluation.reason };
         }
+        const reason = evaluation.reason;
         const t0 = now();
         const raw = await deps.requestApproval({
             agent: exec.agent, toolName: tool, callId: exec.callId, reason, signal: exec.signal,
         });
         const { outcome, note } = typeof raw === 'string' ? { outcome: raw, note: undefined } : raw;
-        await deps.journal.append({
-            surface, session, tool, rule: verdict.ruleId, tier, target: verdict.target, repo: verdict.repo,
-            branch: verdict.branch, cwd, outcome, askMs: now() - t0,
-            // The deny text tells the human to see the journal, so the thrown reason
-            // has to be IN it; `Journal.append` redacts every string field.
-            ...(note === undefined ? {} : { note }),
-        });
+        for (const f of evaluation.findings) {
+            if (f.level === 'ask') {
+                await deps.journal.append({
+                    surface, session, tool, rule: f.ruleId, tier: f.level, target: f.target, repo: f.repo,
+                    branch: f.branch, cwd, outcome, askMs: now() - t0,
+                    ...(note === undefined ? {} : { note }),
+                });
+            }
+            else {
+                await record(f, 'passed');
+            }
+        }
         // A granted ask returns `next()` rather than a bare allow so the remaining
         // pre-execute listeners still run (a bare allow would short-circuit them).
         return outcome === 'granted' ? next() : { kind: 'deny', reason: `${reason} — ${EXPLAIN[outcome]}` };
     };
 }
-/**
- * Branch of the repo a command targets. The caller resolves the repo directory
- * itself (`git -C` / `cd` handling lives in `rules.ts`); an EMPTY directory is
- * the "no resolvable repo" sentinel and must never be turned into
- * `git -C ""`, which would silently resolve to the session cwd and re-create
- * the false positives the repo resolution exists to remove.
- */
-export function branchOf(dir) {
-    if (!dir)
-        return undefined;
-    try {
-        return execSync('git branch --show-current', { cwd: dir, timeout: 800, encoding: 'utf-8' }).trim() || undefined;
-    }
-    catch {
-        return undefined;
-    }
-}
+export { branchOf };
 export default {
     inject: ['tools'],
     async apply(ctx) {
@@ -160,7 +145,7 @@ export default {
         // here — unlike the per-call rule config, a settings change needs a host
         // restart.
         const bootConfig = (await loadGuardConfig({ surface: DSH_SURFACE }).catch(() => ({ config: DEFAULT_CONFIG }))).config;
-        const journal = new Journal({ journal: bootConfig.journal, rotate: true, counters: true });
+        const journal = new Journal({ journal: { journalDays: bootConfig.journalDays }, counters: true });
         const requestApproval = async (req) => {
             const approval = ctx.get('approval');
             if (!approval || req.agent === undefined)
@@ -180,8 +165,8 @@ export default {
                 return { outcome: 'error', note: message };
             }
         };
-        const readConfig = async (cwd) => (await loadGuardConfig({ cwd: cwd ?? process.cwd(), surface: DSH_SURFACE })).config;
-        const handler = createGuardHandler({ journal, readConfig, branchOf, requestApproval, surface: DSH_SURFACE });
+        const readResolution = (cwd) => loadGuardConfig({ cwd: cwd ?? process.cwd(), surface: DSH_SURFACE });
+        const handler = createGuardHandler({ journal, readResolution, branchOf, requestApproval, surface: DSH_SURFACE });
         ctx.effect(() => ctx.on('tools/pre-execute', handler));
         // DSH-only self-kill guard: deny shell commands that would kill or restart
         // the dsh web process this session runs inside; the model uses
@@ -200,7 +185,6 @@ export default {
             const stop = journal.startDailyRotation();
             return () => stop();
         }, 'guard-journal-rotation');
-        applyFullScan(ctx, {});
         // Read-only introspection of the journal the handler above writes: the
         // recent decisions plus the aggregate counters. Registered after the flush
         // wiring, each registration its own reversible effect (see the module).

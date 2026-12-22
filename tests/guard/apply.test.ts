@@ -86,7 +86,7 @@ describe('apply() wiring', () => {
   it('denies a contract mismatch and journals no entry when the user config disables the journal', async () => {
     const quiet = await mkdtemp(join(tmpdir(), 'guard-apply-quiet-'))
     const { writeFile } = await import('node:fs/promises')
-    await writeFile(join(quiet, 'user-guard.json'), JSON.stringify({ journal: { enabled: false } }))
+    await writeFile(join(quiet, 'user-guard.json'), JSON.stringify({ journalDays: 0 }))
     const prevState = process.env.MAESTRO_GUARD_STATE_DIR
     const prevUser = process.env.MAESTRO_GUARD_USER_CONFIG
     process.env.MAESTRO_GUARD_STATE_DIR = quiet
@@ -133,7 +133,7 @@ describe('apply() wiring', () => {
 
   it('registers the three read-only tools and their reversible effects', async () => {
     const { tools, labels } = await applied({ request: async () => 'allowed-once' })
-    expect(tools.map((t) => t.name).sort()).toEqual(['maestro_full_scan', 'maestro_guard_stats', 'maestro_guard_status'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['maestro_guard_stats', 'maestro_guard_status'])
     expect(labels).toContain('guard-journal-counter-flush')
     expect(labels).toContain('guard-journal-rotation')
   })
@@ -144,10 +144,10 @@ describe('apply() fail-closed matrix (spec §9.4)', () => {
     const { handler } = await applied(undefined)
     const res: any = await handler(pushCall(withAgent), next)
     expect(res.kind).toBe('deny')
-    expect(String(res.reason)).toMatch(/git\.push\.protected/)
+    expect(String(res.reason)).toMatch(/push-protected/)
     expect(String(res.reason)).toMatch(/no approval channel is available/i)
     expect(String(res.reason)).toMatch(/danger-full-access/)
-    expect(await lastEntry()).toMatchObject({ rule: 'git.push.protected', tier: 'ask', outcome: 'unavailable' })
+    expect(await lastEntry()).toMatchObject({ rule: 'push-protected', tier: 'ask', outcome: 'unavailable' })
   })
 
   it('denies when the execution carries no agent, even with a service present', async () => {
@@ -181,7 +181,7 @@ describe('apply() fail-closed matrix (spec §9.4)', () => {
     const { handler } = await applied({ request: async () => 'rejected' })
     const res: any = await handler(pushCall(withAgent), next)
     expect(res.kind).toBe('deny')
-    expect(String(res.reason)).toMatch(/git\.push\.protected/)
+    expect(String(res.reason)).toMatch(/push-protected/)
     expect(String(res.reason)).toMatch(/danger-full-access/)
     expect(await lastEntry()).toMatchObject({ tier: 'ask', outcome: 'rejected' })
   })

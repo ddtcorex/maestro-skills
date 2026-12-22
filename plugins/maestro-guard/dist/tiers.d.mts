@@ -1,2 +1,2 @@
-export type Tier = 'allow' | 'journal' | 'ask' | 'deny';
+export type Tier = 'allow' | 'log' | 'ask' | 'deny';
 export declare const TIERS: readonly Tier[];

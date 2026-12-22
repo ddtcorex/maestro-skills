@@ -1,6 +1,6 @@
 {
   "name": "@ddtcorex/maestro-skills",
-  "version": "6.4.0",
+  "version": "7.0.0",
   "description": "Govard and web framework domain skills, packaged as a Cordis plugin",
   "license": "MIT",
   "repository": {
@@ -81,6 +81,6 @@
     "@deepseek-ai/dsh-tools": "0.3.0-rc.4"
   },
   "bin": {
-    "maestro-guard": "./plugins/maestro-guard/dist/cli.mjs"
+    "maestro-guard": "./plugins/maestro-guard/bin/maestro-guard"
   }
 }

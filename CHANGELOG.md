@@ -1,5 +1,27 @@
 # Changelog
 
+## [7.0.0] - 2026-12-22
+
+### Added
+
+- `maestro-guard verify` runs a project's `verify` steps on a clean tree, stops at the first failure, prints one line per step with its time, writes a receipt keyed by `HEAD^{tree}` under the repository's git common dir, and keeps the newest 50 receipts. `maestro-guard verify --status` reports whether `HEAD` has a pass. A small `bin/maestro-guard` node launcher puts the command on `PATH` for the steps.
+- The `push-unverified` rule: a push of a commit whose tree has no passing receipt is denied, unless the owner lowers the rule. Pushing with `--all`, `--mirror`, `--tags` or a variable, or changing git state in the same command before the push, asks for an explicit refspec or a separate command. Changing or removing `verify` compared with the remote base asks the owner. Every worktree of a repository shares the receipts, and writing into the receipt directory is a `locked` deny.
+- `maestro-process`'s verification loop reads `.maestro/guard.json` `verify` when `.maestro/loop.json` has no `checks` key; an explicit `checks` still wins.
+
+### Changed
+
+- All rules matched by a command are evaluated and the strictest level wins, fixing a command that a mild rule hid a strict one in. `locked` (the old `guard.tamper`) is always `deny` and is no longer a rule.
+- The settings file is reduced to seven flat keys: `branches`, `secrets`, `locked`, `rules`, `verify`, `journalDays`, `blacklist`. A project's `.maestro/guard.json` is read from the repository the command works on (`git -C` or `cd`; the path's repository for file tools), and its `secrets` and `locked` paths resolve against that repository root. Path matching is on whole path segments.
+- The journal keeps `journalDays` days (default 30; `0` turns it off). Every surface rotates a live journal last written on an earlier UTC day and deletes archives older than `journalDays`. Allow counters stay in the DSH process only.
+- `maestro-guard blacklist` takes words only from the owner's `blacklist` list. With no words it exits 1 and says where to add them; without `--config` it scans the tracked files of the current repository.
+- Invalid settings are reported in `maestro-guard show` and the first problem is appended to every ask or deny reason. A rename from 6.4.0 is reported with the new name.
+
+### Breaking changes
+
+- Settings keys renamed or removed: `protectedBranches` → `branches`; `protectedPaths` → `secrets`; `guardPaths` → `locked`; `journal` → `journalDays`; `workingDirContainment` and `cwdContainment` removed (use `rules.write-outside`); `blacklist` is now a plain list of words instead of `{ patterns, placeholders }`. `verify` is project-only; `journalDays` and `blacklist` are owner-only.
+- Rule ids renamed: `git.push.protected` → `push-protected`; `git.push.force` → `push-force`; `git.merge.protected` → `merge`; `git.tag.release` and `gh.release.create` → `release`; `pkg.publish` → `publish`; `gh.protection.delete` → `unprotect-branch`; `secret.access` → `read-secret`; `fs.write.outside` → `write-outside`; `net.exec.remote` → `run-remote`; `guard.tamper` → `locked` (always deny, not a rule). The tier `journal` is renamed `log`.
+- Removed: the `maestro-guard migrate` command and `--patterns-file`; the `maestro_full_scan` DSH tool.
+
 ## [6.4.0] - 2026-12-21
 
 ### Added

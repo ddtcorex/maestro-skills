@@ -81,21 +81,21 @@ describe('OpenCode guard permission hook', () => {
     }
     await hooks[0].callback(input)
     expect(input.effect).toBe('ask')
-    expect(input.message).toContain('git.push.protected')
+    expect(input.message).toContain('push-protected')
     const entry = JSON.parse((await readFile(join(stateDir, 'journal.jsonl'), 'utf8')).trim())
-    expect(entry).toMatchObject({ surface: 'opencode', rule: 'git.push.protected', tier: 'ask' })
+    expect(entry).toMatchObject({ surface: 'opencode', rule: 'push-protected', tier: 'ask' })
   })
 
   it('sets deny for a rule configured at deny', async () => {
-    const { stateDir } = await setupEnv({ rules: { 'git.push.protected': 'deny' } })
+    const { stateDir } = await setupEnv({ rules: { 'push-protected': 'deny' } })
     const { ctx, hooks } = mockCtx({}, await tempDir())
     await opencodePlugin.setup(ctx as never)
     const input: EvalInput = { sessionID: 's1', action: 'shell', resources: ['git push origin master'], effect: 'allow' }
     await hooks[0].callback(input)
     expect(input.effect).toBe('deny')
-    expect(input.message).toContain('git.push.protected')
+    expect(input.message).toContain('push-protected')
     const entry = JSON.parse((await readFile(join(stateDir, 'journal.jsonl'), 'utf8')).trim())
-    expect(entry).toMatchObject({ surface: 'opencode', rule: 'git.push.protected', tier: 'deny', outcome: 'denied' })
+    expect(entry).toMatchObject({ surface: 'opencode', rule: 'push-protected', tier: 'deny', outcome: 'denied' })
   })
 
   it('never lowers an existing deny', async () => {
@@ -116,11 +116,11 @@ describe('OpenCode guard permission hook', () => {
     await hooks[0].callback(input)
     expect(input.effect).toBe('allow')
     const entry = JSON.parse((await readFile(join(stateDir, 'journal.jsonl'), 'utf8')).trim())
-    expect(entry).toMatchObject({ surface: 'opencode', rule: 'git.merge.protected', tier: 'journal', outcome: 'passed' })
+    expect(entry).toMatchObject({ surface: 'opencode', rule: 'merge', tier: 'log', outcome: 'passed' })
   })
 
   it('ignores non-shell actions', async () => {
-    await setupEnv({ rules: { 'git.push.protected': 'deny' } })
+    await setupEnv({ rules: { 'push-protected': 'deny' } })
     const { ctx, hooks } = mockCtx({}, await tempDir())
     await opencodePlugin.setup(ctx as never)
     const input: EvalInput = { sessionID: 's1', action: 'edit', resources: ['git push origin master'], effect: 'allow' }
@@ -129,7 +129,7 @@ describe('OpenCode guard permission hook', () => {
   })
 
   it('lets every call through when MAESTRO_GUARD_DISABLED=1', async () => {
-    await setupEnv({ rules: { 'git.push.protected': 'deny' } })
+    await setupEnv({ rules: { 'push-protected': 'deny' } })
     process.env.MAESTRO_GUARD_DISABLED = '1'
     try {
       const { ctx, hooks } = mockCtx({}, await tempDir())
@@ -143,7 +143,7 @@ describe('OpenCode guard permission hook', () => {
   })
 
   it('denies a malformed shell payload instead of failing open', async () => {
-    const { dir } = await setupEnv({ rules: { 'git.push.protected': 'deny' } })
+    const { dir } = await setupEnv({ rules: { 'push-protected': 'deny' } })
     const missing: any = { action: 'shell', effect: 'allow' }
     await evaluatePermission(missing, { cwd: dir, env: process.env })
     expect(missing.effect).toBe('deny')
@@ -160,7 +160,7 @@ describe('OpenCode guard permission hook', () => {
     const repo = await tempDir('opencode-repo-')
     execFileSync('git', ['init', '-q', '-b', 'master'], { cwd: repo })
     await mkdir(join(repo, '.maestro'), { recursive: true })
-    await writeFile(join(repo, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'git.push.protected': 'deny' } }))
+    await writeFile(join(repo, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'push-protected': 'deny' } }))
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.maestro/guard.json'], { cwd: repo })
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'guard'], { cwd: repo })
     await setupEnv()

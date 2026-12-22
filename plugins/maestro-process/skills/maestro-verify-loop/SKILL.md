@@ -8,6 +8,10 @@ compatibility: claude, codex, opencode, copilot, dsh, agy
 
 The mechanics live in a CLI next to this file: `scripts/loop.mjs` in the folder of this SKILL.md. It needs Node and nothing else; mutation testing also needs the project's own mutation tool installed. Every command prints one JSON object. You bring judgment; the CLI brings config, checks, change class, floors and the run log.
 
+## Which checks run
+
+`resolve` reads `.maestro/loop.json`. When that file has no `checks` key, the checks come from the project's `.maestro/guard.json` `verify` list — the same list the guard push gate runs. An explicit `checks` (including `[]` or `"ci"`) always wins. An invalid `verify`, or a `.maestro/guard.json` that is not tracked by git, is an error and the loop stays gated.
+
 ## When not to use
 
 - A single check: run the project's command directly.

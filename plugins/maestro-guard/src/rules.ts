@@ -14,7 +14,7 @@ import {
   SHELL_VERBS,
   type Segment,
 } from './parse.js'
-import { isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, pathSpellings } from './paths.js'
+import { isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.js'
 
 /**
  * The closed set of rule ids the classifier can emit (the empty id is the
@@ -23,57 +23,53 @@ import { isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, pathS
  * approval reasons all key on them, so they are never renamed casually.
  */
 export const RULE_IDS = [
-  'git.push.protected',
-  'git.merge.protected',
-  'git.tag.release',
-  'git.push.force',
-  'gh.release.create',
-  'gh.protection.delete',
-  'pkg.publish',
-  'secret.access',
-  'fs.write.outside',
-  'net.exec.remote',
-  'guard.tamper',
+  'push-protected',
+  'push-force',
+  'push-unverified',
+  'merge',
+  'release',
+  'publish',
+  'unprotect-branch',
+  'read-secret',
+  'write-outside',
+  'run-remote',
 ] as const
+
+/** Rule ids renamed in 7.0.0, old name to new name, for config problem messages. */
+export const RENAMED_RULES: Record<string, string> = {
+  'git.push.protected': 'push-protected',
+  'git.merge.protected': 'merge',
+  'git.tag.release': 'release',
+  'git.push.force': 'push-force',
+  'gh.release.create': 'release',
+  'gh.protection.delete': 'unprotect-branch',
+  'pkg.publish': 'publish',
+  'secret.access': 'read-secret',
+  'fs.write.outside': 'write-outside',
+  'net.exec.remote': 'run-remote',
+  'guard.tamper': 'locked',
+}
 
 /** Default tier per rule id, before any config override (see `decide`). */
 export const DEFAULT_TIERS: Record<string, Tier> = {
-  'git.push.protected': 'ask',
-  'git.merge.protected': 'journal',
-  'git.tag.release': 'ask',
-  'git.push.force': 'ask',
-  'gh.release.create': 'ask',
-  'gh.protection.delete': 'ask',
-  'pkg.publish': 'ask',
-  'secret.access': 'ask',
-  'fs.write.outside': 'ask',
-  'net.exec.remote': 'ask',
-  'guard.tamper': 'deny',
-}
-
-/**
- * The `domains.guard.workingDirContainment` block after config merge. Both
- * switches default to `true` in `DEFAULT_CONFIG`, so an absent block here is
- * read as the documented default (containment ON) rather than as an escape
- * hatch — a caller that cannot read config must never disarm the rule.
- */
-export interface WorkingDirContainmentSettings {
-  /** `false` disables the `fs.write.outside` rule entirely. */
-  enabled?: boolean
-  /** `false` removes the runtime-spill exemption (the OS temp exemption stays). */
-  spillReads?: boolean
+  'push-protected': 'ask',
+  'push-force': 'ask',
+  'push-unverified': 'deny',
+  'merge': 'log',
+  'release': 'ask',
+  'publish': 'ask',
+  'unprotect-branch': 'ask',
+  'read-secret': 'ask',
+  'write-outside': 'ask',
+  'run-remote': 'ask',
 }
 
 export interface RuleSettings {
-  protectedBranches: string[]
-  protectedPaths: string[]
-  guardPaths: string[]
-  /**
-   * Optional so a direct `classify` caller (tests, tools) that has no config
-   * reading still gets the safe default; `index.ts` always threads the merged
-   * `domains.guard` block through.
-   */
-  workingDirContainment?: WorkingDirContainmentSettings
+  branches: string[]
+  secrets: string[]
+  locked: string[]
+  /** Repository roots the configured paths may be spelled relative to. */
+  roots?: string[]
 }
 
 export interface Verdict {
@@ -83,6 +79,8 @@ export interface Verdict {
   repo?: string
   branch?: string
   detail?: Record<string, string>
+  /** Extra one-line explanation rendered after the target. */
+  message?: string
 }
 
 export interface ClassifyContext {
@@ -163,13 +161,13 @@ const IN_PLACE_FLAG = /^--in-place(?:=.*)?$|^-[A-Za-z]*i/
 const WRITE_REDIRECT = /^(?:[0-9]+)?(?:&>>?|>>?|>\|)$/
 
 /**
- * `fs.write.outside` covers the whole write family — the DSH-native `write` and
+ * `write-outside` covers the whole write family — the DSH-native `write` and
  * `edit` tools as well as the legacy Maestro writers. Scoping the rule to the
  * legacy names alone is what made the original cwd containment inert: the tools
  * actually in use (`read`/`write`/`edit`) were never matched. The OS temp dir is
  * exempt (`isWithinTempDir`) so scratch work stays frictionless; the runtime
  * spill dir is a subdirectory of it and keeps its explicit exemption while
- * `workingDirContainment.spillReads` is on. Both exemptions are resolved against
+ * The spill dir and the temp dir are both resolved against
  * the SAME base as the containment test — the session cwd — so the two can never
  * disagree about a relative target.
  *
@@ -178,8 +176,8 @@ const WRITE_REDIRECT = /^(?:[0-9]+)?(?:&>>?|>>?|>\|)$/
  * exemption first would make `spillReads: false` a no-op for every absolute
  * spill path — the "documented but inert" failure the wiring closes.
  */
-function isExemptWritePath(path: string, cwd: string, containment?: WorkingDirContainmentSettings): boolean {
-  if (isRuntimeSpillPath(path, cwd)) return containment?.spillReads !== false
+function isExemptWritePath(path: string, cwd: string): boolean {
+  if (isRuntimeSpillPath(path, cwd)) return true
   return isWithinTempDir(path, cwd)
 }
 
@@ -326,13 +324,14 @@ function isImplicitRefspec(refspec: string): boolean {
  * checked out on. A branch that cannot be resolved is fail-closed: `cd "$D" &&
  * git push origin HEAD` must ask because the branch cannot be proven safe.
  */
-function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?: string): Verdict | undefined {
-  const branches = ctx.settings.protectedBranches
+function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?: string): Verdict[] {
+  const branches = ctx.settings.branches
+  const out: Verdict[] = []
   if (namesProtectedBranch(seg, branches)) {
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command }
+    out.push({ ruleId: 'push-protected', tier: 'ask', target: command })
   }
   if (seg.refspecs.some(isTagRefspec)) {
-    return { ruleId: 'git.tag.release', tier: 'ask', target: command }
+    out.push({ ruleId: 'release', tier: 'ask', target: command })
   }
   // Flag targets, checked before the refspec reading: `--all`/`--mirror` push
   // every local branch — including a protected one — and `--mirror` can also
@@ -340,29 +339,29 @@ function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?:
   // None of them carries a refspec, so the flag itself is the target and the
   // branch fallback must never see them.
   if (seg.flags.includes('--all') || seg.flags.includes('--mirror')) {
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command }
+    out.push({ ruleId: 'push-protected', tier: 'ask', target: command })
   }
   if (seg.flags.includes('--tags')) {
-    return { ruleId: 'git.tag.release', tier: 'ask', target: command }
+    out.push({ ruleId: 'release', tier: 'ask', target: command })
   }
   if (isForcePush(seg)) {
-    return { ruleId: 'git.push.force', tier: 'ask', target: command }
+    out.push({ ruleId: 'push-force', tier: 'ask', target: command })
   }
+  if (out.length > 0) return out
   const explicit = seg.refspecs.slice(1).filter((r) => !isImplicitRefspec(r))
-  if (explicit.length > 0) return undefined
+  if (explicit.length > 0) return out
   // The repo the push actually runs in: `cd <dir>` / `git -C <dir>` when the
   // command names one, the session cwd otherwise — never an empty-dir sentinel.
   const repo = getCommandWorkingDir(command, cwd)
   const branch = repo === undefined ? undefined : ctx.branchOf?.(repo)
   if (branch !== undefined && branches.some((b) => b.toLowerCase() === branch.toLowerCase())) {
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command, repo, branch }
-  }
-  if (branch === undefined) {
+    out.push({ ruleId: 'push-protected', tier: 'ask', target: command, repo, branch })
+  } else if (branch === undefined) {
     // A repo that names a working directory the guard cannot read, or a branch
     // `branchOf` cannot resolve, must not be treated as safe: ask.
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command, repo }
+    out.push({ ruleId: 'push-protected', tier: 'ask', target: command, repo })
   }
-  return undefined
+  return out
 }
 
 /** `gh pr merge` — parsed, not matched against the raw text. */
@@ -455,7 +454,7 @@ function classifyPublish(seg: Segment, command: string): Verdict | undefined {
   const dryRun = seg.flags.some(
     (f) => f === '--dry-run' || f === '--dryRun' || f.startsWith('--dry-run=') || f.startsWith('--dryRun='),
   )
-  return { ruleId: 'pkg.publish', tier: dryRun ? 'journal' : 'ask', target: command }
+  return { ruleId: 'publish', tier: dryRun ? 'log' : 'ask', target: command }
 }
 
 /** True when the token names the local `curl`/`wget` binary (a URL is not a fetcher). */
@@ -493,33 +492,18 @@ function isRemoteExecPair(segs: Segment[], i: number): boolean {
  */
 function ambiguousVerdict(seg: Segment, command: string): Verdict | undefined {
   const raw = rawSurface(seg)
-  if (RAW_GH_PR_MERGE.test(raw)) return { ruleId: 'git.merge.protected', tier: 'ask', target: command }
-  if (RAW_PUBLISH.test(raw)) return { ruleId: 'pkg.publish', tier: 'ask', target: command }
+  if (RAW_GH_PR_MERGE.test(raw)) return { ruleId: 'merge', tier: 'ask', target: command }
+  if (RAW_PUBLISH.test(raw)) return { ruleId: 'publish', tier: 'ask', target: command }
   if (RAW_GIT_PUSH.test(raw)) {
-    if (RAW_RELEASE_TAG.test(raw)) return { ruleId: 'git.tag.release', tier: 'ask', target: command }
-    if (RAW_FORCE_PUSH.test(raw)) return { ruleId: 'git.push.force', tier: 'ask', target: command }
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command }
+    if (RAW_RELEASE_TAG.test(raw)) return { ruleId: 'release', tier: 'ask', target: command }
+    if (RAW_FORCE_PUSH.test(raw)) return { ruleId: 'push-force', tier: 'ask', target: command }
+    return { ruleId: 'push-protected', tier: 'ask', target: command }
   }
-  if (RAW_REMOTE_EXEC.test(raw)) return { ruleId: 'net.exec.remote', tier: 'ask', target: command }
+  if (RAW_REMOTE_EXEC.test(raw)) return { ruleId: 'run-remote', tier: 'ask', target: command }
   return undefined
 }
 
 const ALLOW = (target: string): Verdict => ({ ruleId: '', tier: 'allow', target })
-
-/**
- * Every spelling of the guard's own paths: the absolute forms from config plus
- * their `~`/`$HOME`/`${HOME}` forms (`pathSpellings`). A command can reach a
- * guarded file through any of them, and the previous absolute-only test missed
- * exactly that.
- */
-function guardPathMatchers(guardPaths: string[]): string[] {
-  const out = new Set<string>()
-  for (const p of guardPaths) {
-    if (typeof p !== 'string' || p === '') continue
-    for (const s of pathSpellings(p)) out.add(s)
-  }
-  return [...out]
-}
 
 /**
  * True when this parsed segment EDITS one of the guard's own paths.
@@ -740,7 +724,7 @@ function scriptSegments(seg: Segment): Segment[] {
 }
 
 /**
- * The `secret.access` decision for ONE parsed segment. Two tables decide it, and
+ * The `read-secret` decision for ONE parsed segment. Two tables decide it, and
  * both read the segment's own verb:
  *
  * - a MENTION verb (`grep`, `ls`, `printf`, `find`, …) only scans or prints its
@@ -768,11 +752,12 @@ function scriptSegments(seg: Segment): Segment[] {
  * <path>" is text ABOUT the path, and testing the whole surface made it ask.
  * The path detection stays over the argv, so quoting cannot hide a real access.
  */
-function isAccess(seg: Segment, protectedPaths: string[]): boolean {
+function isAccess(seg: Segment, secrets: string[], roots: string[] = []): boolean {
   const verb = baseName(seg.verb)
   if (verb !== undefined && MENTION_VERBS.has(verb)) return false
   const argvSurface = seg.argv.join(' ')
-  if (!isBlockedPath(argvSurface, protectedPaths)) return false
+  if (!isBlockedPath(argvSurface)) return false
+  if (!matchesConfiguredPath(argvSurface, secrets, roots)) return false
   return seg.ambiguous || (verb !== undefined && ACCESS_VERBS.test(verb))
 }
 
@@ -785,20 +770,21 @@ function isAccess(seg: Segment, protectedPaths: string[]): boolean {
  * content — a document that *discusses* a protected path, or a write that happens
  * to contain secret-looking text, is not an access.
  *
- * `guard.tamper` is the deliberate exception on one count: it is the only deny
+ * `locked` is the deliberate exception on one count: it is the only deny
  * rule and the spec treats deny as unappealable self-protection. It therefore
  * judges the segment that EDITS a guard path, not only the resolved rule shapes
  * — but it is still scoped to an edit (a mutating verb or a write redirection
  * targeting a guard path), never to a bare mention. A read of the journal must
  * fall through, because the guard's own deny text says "see the guard journal".
  */
-export function classify(ctx: ClassifyContext): Verdict {
+export function classifyAll(ctx: ClassifyContext): Verdict[] {
   const { tool, args, cwd, settings } = ctx
   const command = extractCommandText(args)
   const path = extractPathField(args)
   const target = command ?? path ?? tool
-  const guardSpellings = guardPathMatchers(settings.guardPaths)
-  const touchesGuardConfig = (text: string) => guardSpellings.some((p) => text.includes(p))
+  const out: Verdict[] = []
+  const roots = settings.roots ?? []
+  const touchesGuardConfig = (text: string) => matchesConfiguredPathTarget(text, cwd, settings.locked, roots)
   // Parsed once and shared: the tamper check and the rule loop judge the same
   // segments, wrappers already removed.
   const segs = command !== undefined ? unwrapSegments(parseCommand(command)) : []
@@ -806,7 +792,7 @@ export function classify(ctx: ClassifyContext): Verdict {
   // (`echo <journal> | xargs rm -f`), so the tamper check needs to know whether a
   // guard path was named upstream AND carried here. The parser keeps the operator
   // as the previous segment's last token, so `&&`/`;`/`||` cannot borrow a path.
-  const namesGuardPath = (text: string) => guardSpellings.some((p) => text.includes(p))
+  const namesGuardPath = (text: string) => matchesConfiguredPath(text, settings.locked, roots)
   const pipedFromGuardPath = (i: number) => {
     // Walk LEFT while the chain is still one pipeline: the operator carrying a
     // segment's stdout is kept as its last argv token, so the first segment in that
@@ -820,24 +806,24 @@ export function classify(ctx: ClassifyContext): Verdict {
     return false
   }
 
-  // guard.tamper — highest priority, never approvable, scoped to EDITS (above).
+  // locked — highest priority, never approvable, scoped to EDITS (above).
   if (WRITE_FILE_TOOLS.has(tool) && path && touchesGuardConfig(path)) {
-    return { ruleId: 'guard.tamper', tier: 'deny', target, detail: { reason: 'guard configuration write' } }
+    out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration write' } })
   }
   if (segs.some((seg, i) => mutatesGuardPath(seg, namesGuardPath, pipedFromGuardPath(i)))) {
-    return { ruleId: 'guard.tamper', tier: 'deny', target, detail: { reason: 'guard configuration access' } }
+    out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration access' } })
   }
 
   if (FILE_TOOLS.has(tool)) {
-    if (path && isBlockedPath(path, settings.protectedPaths)) {
-      return { ruleId: 'secret.access', tier: 'ask', target: path }
+    if (path && (isBlockedPath(path) || matchesConfiguredPathTarget(path, cwd, settings.secrets, roots))) {
+      out.push({ ruleId: 'read-secret', tier: 'ask', target: path })
     }
-    if (WRITE_FILE_TOOLS.has(tool) && path && cwd && settings.workingDirContainment?.enabled !== false
-      && isOutsideCwd(path, cwd) && !isExemptWritePath(path, cwd, settings.workingDirContainment)) {
-      return { ruleId: 'fs.write.outside', tier: 'ask', target: path }
+    if (WRITE_FILE_TOOLS.has(tool) && path && cwd
+      && isOutsideCwd(path, cwd) && !isExemptWritePath(path, cwd)) {
+      out.push({ ruleId: 'write-outside', tier: 'ask', target: path })
     }
     // Tool content is never scanned — an analysis/write call is not an access.
-    return ALLOW(target)
+    return out
   }
 
   if (command) {
@@ -845,12 +831,9 @@ export function classify(ctx: ClassifyContext): Verdict {
     // regex over the raw text: the parser sees past value-taking global options
     // (`git -C <dir> push …`, `npm -w <name> publish`) and wrappers
     // (`bash -c …`), which is where the raw matchers lost them.
-    // secret.access is checked over every segment BEFORE the rule loop, so an
-    // access verdict keeps outranking an ordinary rule match on the same
-    // command (its historical precedence).
     for (const seg of segs) {
-      if (isAccess(seg, settings.protectedPaths)) {
-        return { ruleId: 'secret.access', tier: 'ask', target: command }
+      if (isAccess(seg, settings.secrets, roots)) {
+        out.push({ ruleId: 'read-secret', tier: 'ask', target: command })
       }
     }
     for (let i = 0; i < segs.length; i++) {
@@ -859,31 +842,38 @@ export function classify(ctx: ClassifyContext): Verdict {
       // asked about whenever its own raw text names a verb the rules resolve.
       if (seg.ambiguous) {
         const escalated = ambiguousVerdict(seg, command)
-        if (escalated) return escalated
+        if (escalated) {
+          out.push(escalated)
+          continue
+        }
       }
       if (isRemoteExecPair(segs, i)) {
-        return { ruleId: 'net.exec.remote', tier: 'ask', target: command }
+        out.push({ ruleId: 'run-remote', tier: 'ask', target: command })
       }
       if (isGhPrMerge(seg)) {
-        return { ruleId: 'git.merge.protected', tier: 'journal', target: command }
+        out.push({ ruleId: 'merge', tier: 'log', target: command })
       }
       if (namesGhStatement(seg, RAW_GH_RELEASE)) {
-        return { ruleId: 'gh.release.create', tier: 'ask', target: command }
+        out.push({ ruleId: 'release', tier: 'ask', target: command })
       }
-      if (deletesProtectedBranchProtection(seg, settings.protectedBranches)) {
-        return { ruleId: 'gh.protection.delete', tier: 'ask', target: command }
+      if (deletesProtectedBranchProtection(seg, settings.branches)) {
+        out.push({ ruleId: 'unprotect-branch', tier: 'ask', target: command })
       }
       if (baseName(seg.verb) === 'git' && isPushSegment(seg)) {
-        const push = classifyPush(seg, command, ctx, cwd)
-        if (push) return push
+        const pushes = classifyPush(seg, command, ctx, cwd)
+        out.push(...pushes)
         // An ambiguous segment cannot be proven to push a safe refspec, so it
         // is answered like an unprovable branch: ask, never allow.
-        if (seg.ambiguous) return { ruleId: 'git.push.protected', tier: 'ask', target: command }
+        if (seg.ambiguous && pushes.length === 0) out.push({ ruleId: 'push-protected', tier: 'ask', target: command })
       }
       const publish = classifyPublish(seg, command)
-      if (publish) return publish
+      if (publish) out.push(publish)
     }
   }
 
-  return ALLOW(target)
+  return out
+}
+
+export function classify(ctx: ClassifyContext): Verdict {
+  return classifyAll(ctx)[0] ?? ALLOW(extractCommandText(ctx.args) ?? extractPathField(ctx.args) ?? ctx.tool)
 }

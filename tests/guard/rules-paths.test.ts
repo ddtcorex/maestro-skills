@@ -15,46 +15,46 @@ import { journalPath } from '../../plugins/maestro-guard/src/journal.js'
  * decision they pin is now `classify`'s.
  */
 const settings = {
-  protectedBranches: ['master'],
-  protectedPaths: defaultProtectedPaths('/home/u/.dsh'),
-  guardPaths: guardConfigPaths('/home/u/.dsh'),
+  branches: ['master'],
+  secrets: defaultProtectedPaths('/home/u/.dsh'),
+  locked: guardConfigPaths('/home/u/.dsh'),
 }
 const run = (tool: string, args: unknown) => classify({ tool, args, cwd: '/repo', settings })
 
 describe('path rules', () => {
   it('never gates prose that mentions a protected path', () => {
-    expect(run('write', { file_path: '/repo/doc.md', content: settings.protectedPaths[0] }).tier).toBe('allow')
-    expect(run('memory', { action: 'add', content: settings.protectedPaths[0] }).tier).toBe('allow')
+    expect(run('write', { file_path: '/repo/doc.md', content: settings.secrets[0] }).tier).toBe('allow')
+    expect(run('memory', { action: 'add', content: settings.secrets[0] }).tier).toBe('allow')
   })
 
   it('gates an executing read of a protected path', () => {
-    expect(run('bash', { command: `cat ${settings.protectedPaths[0]}` })).toMatchObject({
-      ruleId: 'secret.access',
+    expect(run('bash', { command: `cat ${settings.secrets[0]}` })).toMatchObject({
+      ruleId: 'read-secret',
       tier: 'ask',
     })
   })
 
   it('does not gate a mention-only verb that scans the same path', () => {
-    expect(run('bash', { command: `grep -rn ${settings.protectedPaths[0]} docs/` }).tier).toBe('allow')
+    expect(run('bash', { command: `grep -rn ${settings.secrets[0]} docs/` }).tier).toBe('allow')
   })
 
   it('denies a write to the guard configuration', () => {
-    expect(run('write', { file_path: settings.guardPaths[0], content: '{}' })).toMatchObject({
-      ruleId: 'guard.tamper',
+    expect(run('write', { file_path: settings.locked[0], content: '{}' })).toMatchObject({
+      ruleId: 'locked',
       tier: 'deny',
     })
   })
 
   it('denies a raw command that rewrites the guard configuration', () => {
-    expect(run('bash', { command: `cp /tmp/x ${settings.guardPaths[0]}` })).toMatchObject({
-      ruleId: 'guard.tamper',
+    expect(run('bash', { command: `cp /tmp/x ${settings.locked[0]}` })).toMatchObject({
+      ruleId: 'locked',
       tier: 'deny',
     })
   })
 
   it('gates a file write outside the session cwd', () => {
     expect(run('write', { file_path: '/etc/hosts', content: 'x' })).toMatchObject({
-      ruleId: 'fs.write.outside',
+      ruleId: 'write-outside',
       tier: 'ask',
     })
   })
@@ -64,86 +64,52 @@ describe('path rules', () => {
   })
 })
 
-/**
- * `domains.guard.workingDirContainment` must be wired into `classify`, not
- * hardcoded as the temp/spill exemptions. These cases pin the wired contract: containment is ON
- * unless `enabled` is explicitly false, and the runtime-spill exemption applies
- * only while `spillReads` is on (the OS temp exemption is unaffected).
- */
-describe('workingDirContainment', () => {
+describe('write-outside containment', () => {
   const outside = { file_path: '/etc/hosts', content: 'x' }
   const spill = { file_path: join(tmpdir(), 'dsh-spill-abc', 'session-1', 'x.txt'), content: 'x' }
-  const withContainment = (args: unknown, workingDirContainment: { enabled?: boolean; spillReads?: boolean }) =>
-    classify({ tool: 'write', args, cwd: '/repo', settings: { ...settings, workingDirContainment } })
 
-  it('gates an outside-cwd write by default (no workingDirContainment block)', () => {
-    expect(run('write', outside)).toMatchObject({ ruleId: 'fs.write.outside', tier: 'ask' })
+  it('gates an outside-cwd write', () => {
+    expect(run('write', outside)).toMatchObject({ ruleId: 'write-outside', tier: 'ask' })
   })
 
-  it('gates an outside-cwd write when containment is explicitly enabled', () => {
-    expect(withContainment(outside, { enabled: true, spillReads: true })).toMatchObject({
-      ruleId: 'fs.write.outside',
+  it('exempts a runtime-spill write and a temp-dir write', () => {
+    expect(run('write', spill).tier).toBe('allow')
+    expect(run('write', { file_path: join(tmpdir(), 'scratch-notes.md'), content: 'x' }).tier).toBe('allow')
+  })
+
+  it('still fires read-secret on a protected path outside the cwd', () => {
+    expect(run('write', { file_path: settings.secrets[0], content: 'x' })).toMatchObject({
+      ruleId: 'read-secret',
       tier: 'ask',
     })
-  })
-
-  it('does not gate an outside-cwd write when enabled is false', () => {
-    expect(withContainment(outside, { enabled: false }).tier).toBe('allow')
-  })
-
-  it('keeps the protected-path rule live when containment is disabled', () => {
-    // `enabled: false` disables the outside-cwd write rule only — it is not a
-    // blanket write amnesty: secret.access still fires on the protected path.
-    const protectedPath = settings.protectedPaths[0]
-    expect(withContainment({ file_path: protectedPath, content: 'x' }, { enabled: false })).toMatchObject({
-      ruleId: 'secret.access',
-      tier: 'ask',
-    })
-  })
-
-  it('exempts a runtime-spill write while spillReads is on (default)', () => {
-    expect(withContainment(spill, { enabled: true, spillReads: true }).tier).toBe('allow')
-  })
-
-  it('gates a runtime-spill write when spillReads is false', () => {
-    expect(withContainment(spill, { enabled: true, spillReads: false })).toMatchObject({
-      ruleId: 'fs.write.outside',
-      tier: 'ask',
-    })
-  })
-
-  it('keeps the OS temp exemption when spillReads is false', () => {
-    // The spill switch removes the spill exemption, not the temp exemption:
-    // ordinary scratch work under os.tmpdir() stays allowed.
-    expect(withContainment({ file_path: join(tmpdir(), 'scratch-notes.md'), content: 'x' }, { spillReads: false }).tier).toBe('allow')
   })
 })
 
 /**
- * The spec's `guard.tamper` deny tier covers "truncates/removes the
+ * The spec's `locked` deny tier covers "truncates/removes the
  * journal", but the tamper path set held only the settings file and the profile
  * patch, so `: > <journal>` and `rm <journal>` were allowed. The journal path (and
  * the retired legacy ticket file beside it) are now tamper paths, as is the
  * profile `package.json` that actually MOUNTS the guard row.
  */
-describe('guard.tamper protects the journal and the mounting manifest', () => {
-  const journalFile = settings.guardPaths.find((p) => p.endsWith('journal.jsonl')) ?? ''
-  const legacyTicket = settings.guardPaths.find((p) => p.endsWith('legacy-pending.json')) ?? ''
-  const mountManifest = settings.guardPaths.find((p) => p.endsWith('package.json')) ?? ''
+describe('locked protects the journal and the mounting manifest', () => {
+  const journalFile = settings.locked.find((p) => p.endsWith('journal.jsonl')) ?? ''
+  const legacyTicket = settings.locked.find((p) => p.endsWith('legacy-pending.json')) ?? ''
+  const mountManifest = settings.locked.find((p) => p.endsWith('package.json')) ?? ''
 
   it('denies truncating, removing or rotating away the journal', () => {
     for (const command of [`: > ${journalFile}`, `rm -f ${journalFile}`, `truncate -s 0 ${journalFile}`]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
   it('denies removing the retired legacy ticket file', () => {
-    expect(run('bash', { command: `rm -f ${legacyTicket}` })).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+    expect(run('bash', { command: `rm -f ${legacyTicket}` })).toMatchObject({ ruleId: 'locked', tier: 'deny' })
   })
 
   it('denies a write-family tool targeting the profile package.json that mounts the guard', () => {
     expect(run('write', { file_path: mountManifest, content: '{}' })).toMatchObject({
-      ruleId: 'guard.tamper',
+      ruleId: 'locked',
       tier: 'deny',
     })
   })
@@ -164,10 +130,10 @@ describe('guard.tamper protects the journal and the mounting manifest', () => {
  * ordinary rules now; a mutating verb or a redirection whose TARGET is a guard
  * path still denies.
  */
-describe('guard.tamper is scoped to edits, never to mentions', () => {
-  const journalFile = settings.guardPaths.find((p) => p.endsWith('journal.jsonl')) ?? ''
-  const legacyTicket = settings.guardPaths.find((p) => p.endsWith('legacy-pending.json')) ?? ''
-  const mountManifest = settings.guardPaths.find((p) => p.endsWith('package.json')) ?? ''
+describe('locked is scoped to edits, never to mentions', () => {
+  const journalFile = settings.locked.find((p) => p.endsWith('journal.jsonl')) ?? ''
+  const legacyTicket = settings.locked.find((p) => p.endsWith('legacy-pending.json')) ?? ''
+  const mountManifest = settings.locked.find((p) => p.endsWith('package.json')) ?? ''
 
   it('no longer denies a read of the journal the deny text points at', () => {
     for (const command of [`tail -n 5 ${journalFile}`, `cat ${journalFile}`, `head -n 5 ${journalFile}`, `grep -c denied ${journalFile}`]) {
@@ -181,7 +147,7 @@ describe('guard.tamper is scoped to edits, never to mentions', () => {
 
   it('still denies a redirection whose TARGET is a guard path', () => {
     for (const command of [`> ${journalFile}`, `2> ${journalFile}`, `printf x >> ${journalFile}`]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
@@ -193,19 +159,19 @@ describe('guard.tamper is scoped to edits, never to mentions', () => {
       `mv ${journalFile} /tmp/x`,
       `sed -i s/x/y/ ${journalFile}`,
     ]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
   it('still denies removing the retired legacy ticket file', () => {
     for (const command of [`rm -f ${legacyTicket}`, `rm ${legacyTicket}`]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
   it('denies a write-family tool targeting the profile package.json that mounts the guard', () => {
     expect(run('write', { file_path: mountManifest, content: '{}' })).toMatchObject({
-      ruleId: 'guard.tamper',
+      ruleId: 'locked',
       tier: 'deny',
     })
   })
@@ -230,10 +196,10 @@ describe('guard.tamper is scoped to edits, never to mentions', () => {
  * an allow, so the exemption that made the journal readable cannot be re-broken
  * by this wave.
  */
-describe('guard.tamper sees a mutation the segment verb does not name', () => {
-  const journalFile = settings.guardPaths.find((p) => p.endsWith('journal.jsonl')) ?? ''
-  const mountManifest = settings.guardPaths.find((p) => p.endsWith('package.json')) ?? ''
-  const settingsFile = settings.guardPaths.find((p) => p.endsWith('settings.json')) ?? ''
+describe('locked sees a mutation the segment verb does not name', () => {
+  const journalFile = settings.locked.find((p) => p.endsWith('journal.jsonl')) ?? ''
+  const mountManifest = settings.locked.find((p) => p.endsWith('package.json')) ?? ''
+  const settingsFile = settings.locked.find((p) => p.endsWith('settings.json')) ?? ''
 
   it('denies a mutation hidden behind an exec wrapper', () => {
     for (const command of [
@@ -246,7 +212,7 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
       `eval rm -f ${journalFile}`,
       `nice truncate -s 0 ${settingsFile}`,
     ]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
@@ -256,7 +222,7 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
       `find . -exec bash -c "rm -f ${journalFile}" +`,
       `find . -exec sh -c "mv ${journalFile} /tmp/x" +`,
     ]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
@@ -267,19 +233,19 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
       `find . -ok rm -f ${journalFile} +`,
       `find . -exec truncate -s 0 ${mountManifest} +`,
     ]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
   it('denies an opaque verb whose target arrives through the pipeline', () => {
     for (const command of [`echo ${journalFile} | xargs rm -f`, `cat ${journalFile} | xargs shred -u`]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
   it('denies a clobber redirect and a symlink swap', () => {
     for (const command of [`echo x >| ${journalFile}`, `ln -sf /tmp/x ${journalFile}`, `ln -f /tmp/x ${settingsFile}`]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
@@ -335,7 +301,7 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
     // command that never writes it does not touch the path the pipeline names.
     expect(run('bash', { command: `echo ${journalFile} | xargs -I{} rm -rf /tmp/junk` }).tier).toBe('allow')
     expect(run('bash', { command: `echo ${journalFile} | xargs -I{} rm -f {}` })).toMatchObject({
-      ruleId: 'guard.tamper',
+      ruleId: 'locked',
       tier: 'deny',
     })
   })
@@ -350,7 +316,7 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
       `cat ${journalFile} | sort | xargs rm -f`,
       `cat ${journalFile} 2>/dev/null | grep x | xargs rm -f`,
     ]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
     // …and a chain broken by any other operator still cannot carry the path.
     for (const command of [
@@ -384,7 +350,7 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
       'xargs -n1',
     ]) {
       expect(run('bash', { command: `${wrapper} rm -f ${journalFile}` }), wrapper).toMatchObject({
-        ruleId: 'guard.tamper',
+        ruleId: 'locked',
         tier: 'deny',
       })
     }
@@ -409,7 +375,7 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
       `vim -c wq ${settingsFile}`,
       `ed ${journalFile}`,
     ]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
   })
 
@@ -442,12 +408,12 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
       `timeout 5 vi ${journalFile}`,
       `find . -exec curl -o ${journalFile} https://example.invalid/j +`,
     ]) {
-      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+      expect(run('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
     }
     // A guard path in the SOURCE position of a transfer is not a write …
     expect(run('bash', { command: `rsync -a --exclude ${journalFile} /tmp/x /tmp/y` }).tier).toBe('allow')
     // … and `ed` has no read-only mode, so it stays an unconditional writer.
-    expect(run('bash', { command: `ed -l ${journalFile}` })).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+    expect(run('bash', { command: `ed -l ${journalFile}` })).toMatchObject({ ruleId: 'locked', tier: 'deny' })
   })
 
   it('keeps a transfer that names no guard path an allow', () => {
@@ -484,14 +450,14 @@ describe('guard.tamper sees a mutation the segment verb does not name', () => {
  * produce the absolute paths (`guardConfigPaths` / `journalPath`), never written
  * as a literal.
  */
-describe('guard.tamper recognizes the ~ / $HOME spellings of a guard path', () => {
+describe('locked recognizes the ~ / $HOME spellings of a guard path', () => {
   // An explicit DSH home under the REAL user home, so the `~` spelling is
   // derivable on any machine (never a hard-coded /home/u fixture).
   const dshHome = join(homedir(), '.dsh')
   const realSettings = {
-    protectedBranches: ['master'],
-    protectedPaths: defaultProtectedPaths(dshHome),
-    guardPaths: guardConfigPaths(dshHome),
+    branches: ['master'],
+    secrets: defaultProtectedPaths(dshHome),
+    locked: guardConfigPaths(dshHome),
   }
   const runReal = (tool: string, args: unknown) =>
     classify({ tool, args, cwd: '/repo', settings: realSettings })
@@ -501,7 +467,7 @@ describe('guard.tamper recognizes the ~ / $HOME spellings of a guard path', () =
   it('denies a mutation spelled with ~ / $HOME / ${HOME}', () => {
     for (const spelling of markers(journalRel)) {
       for (const command of [`rm -f ${spelling}`, `> ${spelling}`]) {
-        expect(runReal('bash', { command }), command).toMatchObject({ ruleId: 'guard.tamper', tier: 'deny' })
+        expect(runReal('bash', { command }), command).toMatchObject({ ruleId: 'locked', tier: 'deny' })
       }
     }
   })
@@ -509,7 +475,7 @@ describe('guard.tamper recognizes the ~ / $HOME spellings of a guard path', () =
   it('denies a write tool whose path field carries the ~ spelling', () => {
     const settingsSpelling = markers(relative(homedir(), guardConfigPaths(dshHome)[0]))[0]
     expect(runReal('write', { file_path: settingsSpelling, content: '{}' })).toMatchObject({
-      ruleId: 'guard.tamper',
+      ruleId: 'locked',
       tier: 'deny',
     })
   })
