@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { mkdtemp, mkdir, readFile } from 'node:fs/promises'
 import { execSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -10,6 +10,15 @@ import { defaultProtectedPaths } from '../../plugins/maestro-guard/src/paths.js'
 import type { AskOutcome } from '../../plugins/maestro-guard/src/journal.js'
 
 const live = (dir: string) => join(dir, 'journal.jsonl')
+
+// A call with no session cwd is evaluated from process.cwd(); run those calls
+// outside any checkout so this repository's own .maestro/guard.json cannot
+// decide the outcome (a CI checkout has no local master branch to resolve).
+const originalCwd = process.cwd()
+let neutralCwd: string
+beforeAll(async () => { neutralCwd = await mkdtemp(join(tmpdir(), 'h-cwd-')) })
+beforeEach(() => { process.chdir(neutralCwd) })
+afterAll(() => { process.chdir(originalCwd) })
 
 async function setup(outcome: AskOutcome) {
   const dir = await mkdtemp(join(tmpdir(), 'h-'))

@@ -21,6 +21,7 @@ import { journalPath } from '../../plugins/maestro-guard/src/journal.js'
 let home: string
 let previousState: string | undefined
 let previousUser: string | undefined
+const originalCwd = process.cwd()
 const envFor = (stateDir: string) => ({ MAESTRO_GUARD_STATE_DIR: stateDir })
 
 beforeAll(async () => {
@@ -29,9 +30,13 @@ beforeAll(async () => {
   home = await mkdtemp(join(tmpdir(), 'guard-apply-'))
   process.env.MAESTRO_GUARD_STATE_DIR = home
   process.env.MAESTRO_GUARD_USER_CONFIG = join(home, 'user-guard.json')
+  // An execution with no agent is evaluated from process.cwd(); keep it outside
+  // any checkout so this repository's .maestro/guard.json cannot decide it.
+  process.chdir(home)
 })
 
 afterAll(() => {
+  process.chdir(originalCwd)
   if (previousState === undefined) delete process.env.MAESTRO_GUARD_STATE_DIR
   else process.env.MAESTRO_GUARD_STATE_DIR = previousState
   if (previousUser === undefined) delete process.env.MAESTRO_GUARD_USER_CONFIG
