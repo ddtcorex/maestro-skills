@@ -15,38 +15,38 @@ import { journalPath } from '../../plugins/maestro-guard/src/journal.js'
  * decision they pin is now `classify`'s.
  */
 const settings = {
-  protectedBranches: ['master'],
-  protectedPaths: defaultProtectedPaths('/home/u/.dsh'),
-  guardPaths: guardConfigPaths('/home/u/.dsh'),
+  branches: ['master'],
+  secrets: defaultProtectedPaths('/home/u/.dsh'),
+  locked: guardConfigPaths('/home/u/.dsh'),
 }
 const run = (tool: string, args: unknown) => classify({ tool, args, cwd: '/repo', settings })
 
 describe('path rules', () => {
   it('never gates prose that mentions a protected path', () => {
-    expect(run('write', { file_path: '/repo/doc.md', content: settings.protectedPaths[0] }).tier).toBe('allow')
-    expect(run('memory', { action: 'add', content: settings.protectedPaths[0] }).tier).toBe('allow')
+    expect(run('write', { file_path: '/repo/doc.md', content: settings.secrets[0] }).tier).toBe('allow')
+    expect(run('memory', { action: 'add', content: settings.secrets[0] }).tier).toBe('allow')
   })
 
   it('gates an executing read of a protected path', () => {
-    expect(run('bash', { command: `cat ${settings.protectedPaths[0]}` })).toMatchObject({
+    expect(run('bash', { command: `cat ${settings.secrets[0]}` })).toMatchObject({
       ruleId: 'read-secret',
       tier: 'ask',
     })
   })
 
   it('does not gate a mention-only verb that scans the same path', () => {
-    expect(run('bash', { command: `grep -rn ${settings.protectedPaths[0]} docs/` }).tier).toBe('allow')
+    expect(run('bash', { command: `grep -rn ${settings.secrets[0]} docs/` }).tier).toBe('allow')
   })
 
   it('denies a write to the guard configuration', () => {
-    expect(run('write', { file_path: settings.guardPaths[0], content: '{}' })).toMatchObject({
+    expect(run('write', { file_path: settings.locked[0], content: '{}' })).toMatchObject({
       ruleId: 'locked',
       tier: 'deny',
     })
   })
 
   it('denies a raw command that rewrites the guard configuration', () => {
-    expect(run('bash', { command: `cp /tmp/x ${settings.guardPaths[0]}` })).toMatchObject({
+    expect(run('bash', { command: `cp /tmp/x ${settings.locked[0]}` })).toMatchObject({
       ruleId: 'locked',
       tier: 'deny',
     })
@@ -64,58 +64,24 @@ describe('path rules', () => {
   })
 })
 
-/**
- * `domains.guard.workingDirContainment` must be wired into `classify`, not
- * hardcoded as the temp/spill exemptions. These cases pin the wired contract: containment is ON
- * unless `enabled` is explicitly false, and the runtime-spill exemption applies
- * only while `spillReads` is on (the OS temp exemption is unaffected).
- */
-describe('workingDirContainment', () => {
+describe('write-outside containment', () => {
   const outside = { file_path: '/etc/hosts', content: 'x' }
   const spill = { file_path: join(tmpdir(), 'dsh-spill-abc', 'session-1', 'x.txt'), content: 'x' }
-  const withContainment = (args: unknown, workingDirContainment: { enabled?: boolean; spillReads?: boolean }) =>
-    classify({ tool: 'write', args, cwd: '/repo', settings: { ...settings, workingDirContainment } })
 
-  it('gates an outside-cwd write by default (no workingDirContainment block)', () => {
+  it('gates an outside-cwd write', () => {
     expect(run('write', outside)).toMatchObject({ ruleId: 'write-outside', tier: 'ask' })
   })
 
-  it('gates an outside-cwd write when containment is explicitly enabled', () => {
-    expect(withContainment(outside, { enabled: true, spillReads: true })).toMatchObject({
-      ruleId: 'write-outside',
-      tier: 'ask',
-    })
+  it('exempts a runtime-spill write and a temp-dir write', () => {
+    expect(run('write', spill).tier).toBe('allow')
+    expect(run('write', { file_path: join(tmpdir(), 'scratch-notes.md'), content: 'x' }).tier).toBe('allow')
   })
 
-  it('does not gate an outside-cwd write when enabled is false', () => {
-    expect(withContainment(outside, { enabled: false }).tier).toBe('allow')
-  })
-
-  it('keeps the protected-path rule live when containment is disabled', () => {
-    // `enabled: false` disables the outside-cwd write rule only — it is not a
-    // blanket write amnesty: read-secret still fires on the protected path.
-    const protectedPath = settings.protectedPaths[0]
-    expect(withContainment({ file_path: protectedPath, content: 'x' }, { enabled: false })).toMatchObject({
+  it('still fires read-secret on a protected path outside the cwd', () => {
+    expect(run('write', { file_path: settings.secrets[0], content: 'x' })).toMatchObject({
       ruleId: 'read-secret',
       tier: 'ask',
     })
-  })
-
-  it('exempts a runtime-spill write while spillReads is on (default)', () => {
-    expect(withContainment(spill, { enabled: true, spillReads: true }).tier).toBe('allow')
-  })
-
-  it('gates a runtime-spill write when spillReads is false', () => {
-    expect(withContainment(spill, { enabled: true, spillReads: false })).toMatchObject({
-      ruleId: 'write-outside',
-      tier: 'ask',
-    })
-  })
-
-  it('keeps the OS temp exemption when spillReads is false', () => {
-    // The spill switch removes the spill exemption, not the temp exemption:
-    // ordinary scratch work under os.tmpdir() stays allowed.
-    expect(withContainment({ file_path: join(tmpdir(), 'scratch-notes.md'), content: 'x' }, { spillReads: false }).tier).toBe('allow')
   })
 })
 
@@ -127,9 +93,9 @@ describe('workingDirContainment', () => {
  * profile `package.json` that actually MOUNTS the guard row.
  */
 describe('locked protects the journal and the mounting manifest', () => {
-  const journalFile = settings.guardPaths.find((p) => p.endsWith('journal.jsonl')) ?? ''
-  const legacyTicket = settings.guardPaths.find((p) => p.endsWith('legacy-pending.json')) ?? ''
-  const mountManifest = settings.guardPaths.find((p) => p.endsWith('package.json')) ?? ''
+  const journalFile = settings.locked.find((p) => p.endsWith('journal.jsonl')) ?? ''
+  const legacyTicket = settings.locked.find((p) => p.endsWith('legacy-pending.json')) ?? ''
+  const mountManifest = settings.locked.find((p) => p.endsWith('package.json')) ?? ''
 
   it('denies truncating, removing or rotating away the journal', () => {
     for (const command of [`: > ${journalFile}`, `rm -f ${journalFile}`, `truncate -s 0 ${journalFile}`]) {
@@ -165,9 +131,9 @@ describe('locked protects the journal and the mounting manifest', () => {
  * path still denies.
  */
 describe('locked is scoped to edits, never to mentions', () => {
-  const journalFile = settings.guardPaths.find((p) => p.endsWith('journal.jsonl')) ?? ''
-  const legacyTicket = settings.guardPaths.find((p) => p.endsWith('legacy-pending.json')) ?? ''
-  const mountManifest = settings.guardPaths.find((p) => p.endsWith('package.json')) ?? ''
+  const journalFile = settings.locked.find((p) => p.endsWith('journal.jsonl')) ?? ''
+  const legacyTicket = settings.locked.find((p) => p.endsWith('legacy-pending.json')) ?? ''
+  const mountManifest = settings.locked.find((p) => p.endsWith('package.json')) ?? ''
 
   it('no longer denies a read of the journal the deny text points at', () => {
     for (const command of [`tail -n 5 ${journalFile}`, `cat ${journalFile}`, `head -n 5 ${journalFile}`, `grep -c denied ${journalFile}`]) {
@@ -231,9 +197,9 @@ describe('locked is scoped to edits, never to mentions', () => {
  * by this wave.
  */
 describe('locked sees a mutation the segment verb does not name', () => {
-  const journalFile = settings.guardPaths.find((p) => p.endsWith('journal.jsonl')) ?? ''
-  const mountManifest = settings.guardPaths.find((p) => p.endsWith('package.json')) ?? ''
-  const settingsFile = settings.guardPaths.find((p) => p.endsWith('settings.json')) ?? ''
+  const journalFile = settings.locked.find((p) => p.endsWith('journal.jsonl')) ?? ''
+  const mountManifest = settings.locked.find((p) => p.endsWith('package.json')) ?? ''
+  const settingsFile = settings.locked.find((p) => p.endsWith('settings.json')) ?? ''
 
   it('denies a mutation hidden behind an exec wrapper', () => {
     for (const command of [
@@ -489,9 +455,9 @@ describe('locked recognizes the ~ / $HOME spellings of a guard path', () => {
   // derivable on any machine (never a hard-coded /home/u fixture).
   const dshHome = join(homedir(), '.dsh')
   const realSettings = {
-    protectedBranches: ['master'],
-    protectedPaths: defaultProtectedPaths(dshHome),
-    guardPaths: guardConfigPaths(dshHome),
+    branches: ['master'],
+    secrets: defaultProtectedPaths(dshHome),
+    locked: guardConfigPaths(dshHome),
   }
   const runReal = (tool: string, args: unknown) =>
     classify({ tool, args, cwd: '/repo', settings: realSettings })

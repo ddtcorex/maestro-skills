@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { Journal, type AskOutcome } from './journal.js'
 import { redact } from './redact.js'
-import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, type GuardConfigV2, type GuardResolution } from './config.js'
+import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, type GuardConfig, type GuardResolution } from './config.js'
 import { branchOf, evaluateCall, type Finding } from './evaluate.js'
 import { apply as applyFullScan } from './full-scan-tool.js'
 import { applyStatusTools } from './status-tool.js'
@@ -15,7 +15,7 @@ export const DSH_SURFACE = 'dsh'
 
 export interface GuardDeps {
   journal: Journal
-  readConfig?: (cwd?: string) => Promise<GuardConfigV2>
+  readConfig?: (cwd?: string) => Promise<GuardConfig>
   readResolution?: (cwd?: string) => Promise<GuardResolution>
   branchOf?: (dir: string) => string | undefined
   requestApproval: (req: { agent?: unknown; toolName: string; callId?: string; reason: string; signal?: AbortSignal }) => Promise<AskOutcome | ApprovalResult>
@@ -181,7 +181,7 @@ export default {
     // here — unlike the per-call rule config, a settings change needs a host
     // restart.
     const bootConfig = (await loadGuardConfig({ surface: DSH_SURFACE }).catch(() => ({ config: DEFAULT_CONFIG }))).config
-    const journal = new Journal({ journal: bootConfig.journal, rotate: true, counters: true })
+    const journal = new Journal({ journal: { enabled: bootConfig.journalDays > 0, retainDays: bootConfig.journalDays }, rotate: true, counters: true })
     const requestApproval = async (req: { agent?: unknown; toolName: string; callId?: string; reason: string; signal?: AbortSignal }): Promise<ApprovalResult> => {
       const approval = ctx.get('approval') as NativeApproval | undefined
       if (!approval || req.agent === undefined) return { outcome: 'unavailable' }

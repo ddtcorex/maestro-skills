@@ -1,4 +1,4 @@
-import { type GuardConfigV2 } from './config.mjs';
+import { type GuardConfig } from './config.mjs';
 import { type ClassifyContext, type Verdict } from './rules.mjs';
 import type { Tier } from './tiers.mjs';
 export interface GuardCall {
@@ -18,14 +18,14 @@ export interface Evaluation {
     top: Finding[];
     /** Names every rule in `top`. */
     reason: string;
-    config: GuardConfigV2;
+    config: GuardConfig;
     problems: string[];
 }
 export interface EvaluateOptions {
     surface?: string;
     env?: NodeJS.ProcessEnv;
     /** Pre-loaded config (adapters that already read it). */
-    config?: GuardConfigV2;
+    config?: GuardConfig;
     problems?: string[];
     branchOfFn?: (dir: string) => string | undefined;
     classifyAllFn?: (ctx: ClassifyContext) => Verdict[];

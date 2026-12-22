@@ -28,7 +28,7 @@ async function writeFiles(root: string, files: Record<string, string>) {
 
 async function envFor(dir: string, patterns?: string[]) {
   const user = join(dir, 'guard.json')
-  await writeFile(user, JSON.stringify(patterns ? { blacklist: { patterns, placeholders: {} } } : {}))
+  await writeFile(user, JSON.stringify(patterns ? { blacklist: patterns } : {}))
   return { MAESTRO_GUARD_USER_CONFIG: user, MAESTRO_GUARD_STATE_DIR: join(dir, 'state') }
 }
 

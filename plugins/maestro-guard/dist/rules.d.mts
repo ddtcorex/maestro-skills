@@ -10,28 +10,12 @@ export declare const RULE_IDS: readonly ['push-protected', 'push-force', 'push-u
 export declare const RENAMED_RULES: Record<string, string>;
 /** Default tier per rule id, before any config override (see `decide`). */
 export declare const DEFAULT_TIERS: Record<string, Tier>;
-/**
- * The `domains.guard.workingDirContainment` block after config merge. Both
- * switches default to `true` in `DEFAULT_CONFIG`, so an absent block here is
- * read as the documented default (containment ON) rather than as an escape
- * hatch — a caller that cannot read config must never disarm the rule.
- */
-export interface WorkingDirContainmentSettings {
-    /** `false` disables the `write-outside` rule entirely. */
-    enabled?: boolean;
-    /** `false` removes the runtime-spill exemption (the OS temp exemption stays). */
-    spillReads?: boolean;
-}
 export interface RuleSettings {
-    protectedBranches: string[];
-    protectedPaths: string[];
-    guardPaths: string[];
-    /**
-     * Optional so a direct `classify` caller (tests, tools) that has no config
-     * reading still gets the safe default; `index.ts` always threads the merged
-     * `domains.guard` block through.
-     */
-    workingDirContainment?: WorkingDirContainmentSettings;
+    branches: string[];
+    secrets: string[];
+    locked: string[];
+    /** Repository roots the configured paths may be spelled relative to. */
+    roots?: string[];
 }
 export interface Verdict {
     ruleId: string;

@@ -195,7 +195,7 @@ export async function runCli(args: string[], opts: CliOptions = {}): Promise<Cli
       ? config.secretPatterns.filter((x): x is string => typeof x === 'string')
       : undefined
     const userRes = await loadGuardConfig({ cwd, env })
-    let patterns = cleanPatterns(userRes.config.blacklist?.patterns ?? [])
+    let patterns = cleanPatterns(userRes.config.blacklist)
     let patternSource = 'the user guard config (blacklist.patterns)'
     if (patterns.length === 0) {
       const pf = flagValue(rest, '--patterns-file')

@@ -75,7 +75,7 @@ export async function evaluatePermission(
         { tool: 'bash', args: { command: resource }, cwd },
         { surface: 'opencode', env },
       )
-      journal ??= new Journal({ dir: journalDir(env), journal: evaluation.config.journal })
+      journal ??= new Journal({ dir: journalDir(env), journal: { enabled: evaluation.config.journalDays > 0, retainDays: evaluation.config.journalDays } })
       if (evaluation.level === 'allow') continue
       for (const f of evaluation.findings) {
         const outcome = f.level === 'log'

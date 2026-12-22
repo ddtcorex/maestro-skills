@@ -49,13 +49,22 @@ export declare function guardConfigPaths(dshHome?: string, env?: NodeJS.ProcessE
  * command that reached the guard config through `~`/`$HOME` walked past it.
  */
 export declare function pathSpellings(p: string, dshHome?: string): string[];
+/** Spellings of one configured path: absolute, ~ forms, and relative to each root. */
+export declare function configuredSpellings(entry: string, roots?: string[]): string[];
+/**
+ * True when `text` names one of the configured paths on a whole path segment:
+ * `.env.production` does not match `.env.production.example`.
+ */
+export declare function matchesConfiguredPath(text: string, entries: string[], roots?: string[]): boolean;
+/** True when a file tool's target resolves to, or inside, one of the configured paths. */
+export declare function matchesConfiguredPathTarget(target: string, cwd: string | undefined, entries: string[], roots?: string[]): boolean;
 /**
  * True if path points to a blocked credential / secret location.
  * Covers: the DSH auth file (any expansion), the tunnel auth dir, the registry
  * token name, and the auth-file name as a substring.
- * `protectedPaths` are additional paths from config (`domains.guard.protectedPaths`)
- * — merged with the always-blocked names by the caller. The always-blocked
- * substrings stay blocked even when that list is empty.
+ * `protectedPaths` are additional paths from config — merged with the
+ * always-blocked names by the caller. The always-blocked substrings stay blocked
+ * even when that list is empty.
  */
 export declare function isBlockedPath(input: string, protectedPaths?: string[]): boolean;
 /**

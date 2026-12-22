@@ -36,9 +36,9 @@ const corpus = JSON.parse(
 const DSH_HOME = '/home/u/.dsh'
 
 const settings = {
-  protectedBranches: ['master', 'main'],
-  protectedPaths: defaultProtectedPaths(DSH_HOME),
-  guardPaths: guardConfigPaths(DSH_HOME),
+  branches: ['master', 'main'],
+  secrets: defaultProtectedPaths(DSH_HOME),
+  locked: guardConfigPaths(DSH_HOME),
 }
 
 /**

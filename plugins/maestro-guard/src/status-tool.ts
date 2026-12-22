@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { type Journal, type JournalEntry } from './journal.js'
 import { RULE_IDS } from './rules.js'
-import type { GuardConfigV2 } from './config.js'
+import type { GuardConfig } from './config.js'
 import type { Tier } from './tiers.js'
 
 /** How many recent decisions `maestro_guard_status` returns. */
@@ -43,7 +43,7 @@ export interface StatsResult {
 
 export interface StatusDeps {
   journal: Journal
-  config: () => Promise<GuardConfigV2>
+  config: () => Promise<GuardConfig>
 }
 
 /** Nearest-rank percentile over an ASCENDING numeric array (must be non-empty). */

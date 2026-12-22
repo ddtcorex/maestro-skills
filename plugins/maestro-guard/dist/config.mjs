@@ -1,11 +1,25 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_TIERS } from './rules.mjs';
+import { DEFAULT_TIERS, RENAMED_RULES, RULE_IDS } from './rules.mjs';
 import { defaultProtectedPaths, guardConfigPaths } from './paths.mjs';
 import { TIERS } from './tiers.mjs';
+/** Accepts a non-empty array of non-empty, distinct strings; anything else is an error. */
+export function parseVerify(raw) {
+    if (!Array.isArray(raw) || raw.length === 0)
+        return { error: 'verify must be a non-empty array of commands' };
+    const steps = [];
+    for (const item of raw) {
+        if (typeof item !== 'string' || item.trim() === '')
+            return { error: 'verify steps must be non-empty strings' };
+        if (steps.includes(item))
+            return { error: `verify lists the same step twice: ${item}` };
+        steps.push(item);
+    }
+    return { steps };
+}
 /**
  * Built-in defaults. Protection is ON for everything that can be on: a missing,
  * unreadable or half-written config must never turn a gate off, so every
@@ -13,30 +27,49 @@ import { TIERS } from './tiers.mjs';
  */
 export const DEFAULT_CONFIG = {
     rules: { ...DEFAULT_TIERS },
-    protectedBranches: ['master', 'main'],
-    protectedPaths: defaultProtectedPaths(),
-    guardPaths: guardConfigPaths(),
-    journal: { enabled: true, retainDays: 30, retainFiles: 14, allowCounters: true },
-    workingDirContainment: { enabled: true, spillReads: true },
+    branches: ['master', 'main'],
+    secrets: defaultProtectedPaths(),
+    locked: guardConfigPaths(),
+    journalDays: 30,
+    blacklist: [],
 };
 const TIER_RANK = { allow: 0, log: 1, ask: 2, deny: 3 };
-const TOP_KEYS = new Set(['rules', 'protectedBranches', 'protectedPaths', 'guardPaths', 'log', 'workingDirContainment', 'blacklist']);
+const TOP_KEYS = new Set(['branches', 'secrets', 'locked', 'rules', 'verify', 'journalDays', 'blacklist']);
+const RETIRED_KEYS = {
+    protectedBranches: 'branches',
+    protectedPaths: 'secrets',
+    guardPaths: 'locked',
+    journal: 'journalDays',
+    workingDirContainment: 'rules (write-outside)',
+    cwdContainment: 'rules (write-outside)',
+};
+const RULE_ID_SET = new Set(RULE_IDS);
 function isPlainObject(v) {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 function cloneConfig(c) {
     const out = {
         rules: { ...c.rules },
-        protectedBranches: [...c.protectedBranches],
-        protectedPaths: [...c.protectedPaths],
-        guardPaths: [...c.guardPaths],
-        journal: { ...c.journal },
-        workingDirContainment: { ...c.workingDirContainment },
+        branches: [...c.branches],
+        secrets: [...c.secrets],
+        locked: [...c.locked],
+        journalDays: c.journalDays,
+        blacklist: [...c.blacklist],
     };
-    if (c.blacklist) {
-        out.blacklist = { patterns: [...c.blacklist.patterns], placeholders: { ...c.blacklist.placeholders } };
-    }
+    if (c.verify)
+        out.verify = 'steps' in c.verify ? { steps: [...c.verify.steps] } : { error: c.verify.error };
     return out;
+}
+function expandHome(p) {
+    if (p === '~')
+        return homedir();
+    if (p.startsWith('~/'))
+        return join(homedir(), p.slice(2));
+    if (p.startsWith('$HOME/'))
+        return join(homedir(), p.slice(6));
+    if (p.startsWith('${HOME}/'))
+        return join(homedir(), p.slice(8));
+    return p;
 }
 function unionInto(current, additions) {
     let changed = false;
@@ -62,8 +95,14 @@ function readList(raw, key, scope, problems) {
     }
     return out;
 }
-function positiveInt(v) {
-    return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined;
+/** Project paths are relative to the repository root; `~` works in both files. */
+function resolveEntry(item, scope, projectRoot) {
+    const expanded = expandHome(item);
+    if (isAbsolute(expanded))
+        return expanded;
+    if (scope === 'project' && projectRoot)
+        return resolve(projectRoot, expanded);
+    return expanded;
 }
 function applyRules(raw, scope, config, sources, problems) {
     if (!isPlainObject(raw)) {
@@ -76,15 +115,27 @@ function applyRules(raw, scope, config, sources, problems) {
             problems.push(`${scope} config rules.${rule} must be one of allow|log|ask|deny; ignored`);
             continue;
         }
+        if (rule === 'locked') {
+            problems.push(`${scope} config rules.locked is not a rule: locked is always deny; ignored`);
+            continue;
+        }
+        if (!RULE_ID_SET.has(rule)) {
+            const renamed = RENAMED_RULES[rule];
+            problems.push(renamed !== undefined
+                ? `${scope} config rules.${rule} is an old rule name; use ${renamed} instead; ignored`
+                : `${scope} config rules.${rule} is not a known rule; ignored`);
+            continue;
+        }
         const tier = value;
+        const id = rule;
         if (scope === 'user') {
-            config.rules[rule] = tier;
+            config.rules[id] = tier;
             touched = true;
             continue;
         }
-        const effective = config.rules[rule] ?? DEFAULT_TIERS[rule] ?? 'allow';
+        const effective = config.rules[id] ?? DEFAULT_TIERS[id] ?? 'allow';
         if (TIER_RANK[tier] > TIER_RANK[effective]) {
-            config.rules[rule] = tier;
+            config.rules[id] = tier;
             touched = true;
         }
         else {
@@ -94,138 +145,49 @@ function applyRules(raw, scope, config, sources, problems) {
     if (touched)
         sources.rules = scope;
 }
-function applyList(raw, key, scope, config, sources, problems) {
+function applyList(raw, key, scope, config, sources, problems, projectRoot) {
     if (raw === undefined)
         return;
     const list = readList(raw, key, scope, problems);
     if (!list)
         return;
-    if (unionInto(config[key], list))
+    const entries = key === 'branches' ? list : list.map((item) => resolveEntry(item, scope, projectRoot));
+    if (unionInto(config[key], entries))
         sources[key] = scope;
 }
-function applySwitch(raw, key, scope, current, set, sources, problems) {
-    if (typeof raw !== 'boolean') {
-        problems.push(`${scope} config ${key} must be a boolean; ignored`);
-        return;
-    }
+function applyVerify(raw, scope, config, sources, problems) {
     if (scope === 'user') {
-        set(raw);
-        sources[key] = 'user';
+        problems.push('user config verify is project-only; ignored');
         return;
     }
-    if (!raw) {
-        problems.push(`project config ${key} cannot turn a protection off; ignored`);
-        return;
-    }
-    if (!current) {
-        set(true);
-        sources[key] = 'project';
-    }
+    config.verify = parseVerify(raw);
+    sources.verify = 'project';
 }
-function applyJournal(raw, scope, config, sources, problems) {
-    if (!isPlainObject(raw)) {
-        problems.push(`${scope} config journal must be an object; ignored`);
-        return;
-    }
-    for (const key of Object.keys(raw)) {
-        if (!['enabled', 'retainDays', 'retainFiles', 'allowCounters'].includes(key)) {
-            problems.push(`${scope} config has unknown key journal.${key}; dropped`);
-        }
-    }
-    if (raw.enabled !== undefined) {
-        applySwitch(raw.enabled, 'journal.enabled', scope, config.journal.enabled, (v) => { config.journal.enabled = v; }, sources, problems);
-    }
+function applyJournalDays(raw, scope, config, sources, problems) {
     if (scope === 'project') {
-        for (const key of ['retainDays', 'retainFiles', 'allowCounters']) {
-            if (raw[key] !== undefined)
-                problems.push(`project config journal.${key} is user-only; ignored`);
-        }
+        problems.push('project config journalDays is user-only; ignored');
         return;
     }
-    if (raw.retainDays !== undefined) {
-        const n = positiveInt(raw.retainDays);
-        if (n === undefined)
-            problems.push('user config journal.retainDays must be a positive integer; ignored');
-        else {
-            config.journal.retainDays = n;
-            sources['journal.retainDays'] = 'user';
-        }
-    }
-    if (raw.retainFiles !== undefined) {
-        const n = positiveInt(raw.retainFiles);
-        if (n === undefined)
-            problems.push('user config journal.retainFiles must be a positive integer; ignored');
-        else {
-            config.journal.retainFiles = n;
-            sources['journal.retainFiles'] = 'user';
-        }
-    }
-    if (raw.allowCounters !== undefined) {
-        if (typeof raw.allowCounters !== 'boolean')
-            problems.push('user config journal.allowCounters must be a boolean; ignored');
-        else {
-            config.journal.allowCounters = raw.allowCounters;
-            sources['journal.allowCounters'] = 'user';
-        }
-    }
-}
-function applyContainment(raw, scope, config, sources, problems) {
-    if (!isPlainObject(raw)) {
-        problems.push(`${scope} config workingDirContainment must be an object; ignored`);
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) {
+        problems.push('user config journalDays must be a non-negative integer; ignored');
         return;
     }
-    for (const key of Object.keys(raw)) {
-        if (!['enabled', 'spillReads'].includes(key)) {
-            problems.push(`${scope} config has unknown key workingDirContainment.${key}; dropped`);
-        }
-    }
-    if (raw.enabled !== undefined) {
-        applySwitch(raw.enabled, 'workingDirContainment.enabled', scope, config.workingDirContainment.enabled, (v) => { config.workingDirContainment.enabled = v; }, sources, problems);
-    }
-    if (raw.spillReads !== undefined) {
-        applySwitch(raw.spillReads, 'workingDirContainment.spillReads', scope, config.workingDirContainment.spillReads, (v) => { config.workingDirContainment.spillReads = v; }, sources, problems);
-    }
+    config.journalDays = raw;
+    sources.journalDays = 'user';
 }
 function applyBlacklist(raw, scope, config, sources, problems) {
     if (scope === 'project') {
         problems.push('project config blacklist is user-only and never applied; put private words in the user config');
         return;
     }
-    if (!isPlainObject(raw)) {
-        problems.push('user config blacklist must be an object with patterns and placeholders; ignored');
+    if (!Array.isArray(raw) || raw.some((p) => typeof p !== 'string')) {
+        problems.push('user config blacklist must be an array of strings; ignored');
         return;
     }
-    const patterns = [];
-    const placeholders = {};
-    let accepted = false;
-    for (const key of Object.keys(raw)) {
-        if (key !== 'patterns' && key !== 'placeholders')
-            problems.push(`user config has unknown key blacklist.${key}; dropped`);
-    }
-    if (raw.patterns !== undefined) {
-        if (!Array.isArray(raw.patterns) || raw.patterns.some((p) => typeof p !== 'string')) {
-            problems.push('user config blacklist.patterns must be an array of strings; ignored');
-        }
-        else {
-            patterns.push(...raw.patterns);
-            accepted = true;
-        }
-    }
-    if (raw.placeholders !== undefined) {
-        if (!isPlainObject(raw.placeholders) || Object.values(raw.placeholders).some((v) => typeof v !== 'string')) {
-            problems.push('user config blacklist.placeholders must be an object of strings; ignored');
-        }
-        else {
-            Object.assign(placeholders, raw.placeholders);
-            accepted = true;
-        }
-    }
-    if (accepted) {
-        config.blacklist = { patterns, placeholders };
-        sources.blacklist = 'user';
-    }
+    config.blacklist = [...raw];
+    sources.blacklist = 'user';
 }
-function applyLayer(raw, scope, config, sources, problems) {
+function applyLayer(raw, scope, config, sources, problems, projectRoot) {
     if (raw === undefined)
         return;
     if (!isPlainObject(raw)) {
@@ -233,47 +195,43 @@ function applyLayer(raw, scope, config, sources, problems) {
         return;
     }
     for (const key of Object.keys(raw)) {
-        if (key === 'cwdContainment') {
-            problems.push(`${scope} config uses cwdContainment; rename it to workingDirContainment`);
-        }
-        else if (!TOP_KEYS.has(key)) {
-            problems.push(`${scope} config has unknown key ${key}; dropped`);
+        if (!TOP_KEYS.has(key)) {
+            const retired = RETIRED_KEYS[key];
+            problems.push(retired !== undefined
+                ? `${scope} config uses retired key ${key}; use ${retired} instead`
+                : `${scope} config has unknown key ${key}; dropped`);
         }
     }
     if (raw.rules !== undefined)
         applyRules(raw.rules, scope, config, sources, problems);
-    if (raw.protectedBranches !== undefined)
-        applyList(raw.protectedBranches, 'protectedBranches', scope, config, sources, problems);
-    if (raw.protectedPaths !== undefined)
-        applyList(raw.protectedPaths, 'protectedPaths', scope, config, sources, problems);
-    if (raw.guardPaths !== undefined)
-        applyList(raw.guardPaths, 'guardPaths', scope, config, sources, problems);
-    if (raw.journal !== undefined)
-        applyJournal(raw.journal, scope, config, sources, problems);
-    if (raw.workingDirContainment !== undefined)
-        applyContainment(raw.workingDirContainment, scope, config, sources, problems);
+    if (raw.branches !== undefined)
+        applyList(raw.branches, 'branches', scope, config, sources, problems, projectRoot);
+    if (raw.secrets !== undefined)
+        applyList(raw.secrets, 'secrets', scope, config, sources, problems, projectRoot);
+    if (raw.locked !== undefined)
+        applyList(raw.locked, 'locked', scope, config, sources, problems, projectRoot);
+    if (raw.verify !== undefined)
+        applyVerify(raw.verify, scope, config, sources, problems);
+    if (raw.journalDays !== undefined)
+        applyJournalDays(raw.journalDays, scope, config, sources, problems);
     if (raw.blacklist !== undefined)
         applyBlacklist(raw.blacklist, scope, config, sources, problems);
 }
 /**
  * Merge the built-in defaults, an optional surface base, the user file and the
- * project file per field. A project layer can only tighten: rule tiers raise
- * the user's effective tier, lists union, switches turn on. Invalid keys are
- * dropped per key with a message; no layer can remove a default entry.
+ * project files per field. A project layer can only tighten: rule tiers raise
+ * the user's effective tier, lists union. Invalid keys are dropped per key with
+ * a message; no layer can remove a default entry.
  */
 export function resolveGuardConfig(input = {}) {
     const config = cloneConfig(DEFAULT_CONFIG);
     const sources = {
         rules: 'default',
-        protectedBranches: 'default',
-        protectedPaths: 'default',
-        guardPaths: 'default',
-        'journal.enabled': 'default',
-        'journal.retainDays': 'default',
-        'journal.retainFiles': 'default',
-        'journal.allowCounters': 'default',
-        'workingDirContainment.enabled': 'default',
-        'workingDirContainment.spillReads': 'default',
+        branches: 'default',
+        secrets: 'default',
+        locked: 'default',
+        journalDays: 'default',
+        blacklist: 'default',
     };
     const problems = [];
     if (input.base && isPlainObject(input.base)) {
@@ -282,45 +240,30 @@ export function resolveGuardConfig(input = {}) {
             Object.assign(config.rules, base.rules);
             sources.rules = 'surface';
         }
-        for (const key of ['protectedBranches', 'protectedPaths', 'guardPaths']) {
+        for (const key of ['branches', 'secrets', 'locked']) {
             if (Array.isArray(base[key])) {
-                config[key] = [...base[key]];
+                unionInto(config[key], base[key]);
                 sources[key] = 'surface';
             }
         }
-        if (isPlainObject(base.journal)) {
-            Object.assign(config.journal, base.journal);
-            if (base.journal.enabled !== undefined)
-                sources['journal.enabled'] = 'surface';
-            if (base.journal.retainDays !== undefined)
-                sources['journal.retainDays'] = 'surface';
-            if (base.journal.retainFiles !== undefined)
-                sources['journal.retainFiles'] = 'surface';
-            if (base.journal.allowCounters !== undefined)
-                sources['journal.allowCounters'] = 'surface';
+        if (base.verify !== undefined) {
+            config.verify = base.verify;
+            sources.verify = 'surface';
         }
-        if (isPlainObject(base.workingDirContainment)) {
-            Object.assign(config.workingDirContainment, base.workingDirContainment);
-            if (base.workingDirContainment.enabled !== undefined)
-                sources['workingDirContainment.enabled'] = 'surface';
-            if (base.workingDirContainment.spillReads !== undefined)
-                sources['workingDirContainment.spillReads'] = 'surface';
+        if (typeof base.journalDays === 'number') {
+            config.journalDays = base.journalDays;
+            sources.journalDays = 'surface';
         }
-        if (base.blacklist !== undefined) {
-            config.blacklist = { patterns: [...base.blacklist.patterns], placeholders: { ...base.blacklist.placeholders } };
+        if (Array.isArray(base.blacklist)) {
+            config.blacklist = [...base.blacklist];
             sources.blacklist = 'surface';
         }
     }
     applyLayer(input.user, 'user', config, sources, problems);
-    applyLayer(input.project, 'project', config, sources, problems);
+    const layers = input.projects ?? (input.project !== undefined ? [{ raw: input.project, root: input.projectRoot }] : []);
+    for (const layer of layers)
+        applyLayer(layer.raw, 'project', config, sources, problems, layer.root);
     return { config, sources, problems };
-}
-function expandHome(p) {
-    if (p === '~')
-        return homedir();
-    if (p.startsWith('~/'))
-        return join(homedir(), p.slice(2));
-    return p;
 }
 /** Kill switch for tests and e2e control runs: `MAESTRO_GUARD_DISABLED=1`. */
 export function guardDisabled(env = process.env) {
@@ -334,7 +277,7 @@ export function userConfigPath(env = process.env) {
     const base = env.XDG_CONFIG_HOME || join(homedir(), '.config');
     return join(expandHome(base), 'maestro', 'guard.json');
 }
-function gitRoot(cwd) {
+export function repoRoot(cwd) {
     try {
         const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
             cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
@@ -345,14 +288,14 @@ function gitRoot(cwd) {
         return undefined;
     }
 }
-/** Project policy path at the git root of `cwd`, or undefined outside a repository. */
+/** Project policy path at the repository root of `cwd`, or undefined outside a repository. */
 export function projectConfigPath(cwd) {
-    const root = gitRoot(cwd);
+    const root = repoRoot(cwd);
     return root ? join(root, '.maestro', 'guard.json') : undefined;
 }
 /** True when the project policy file is tracked by git (an untracked one is ignored). */
 export function projectConfigTracked(cwd) {
-    const root = gitRoot(cwd);
+    const root = repoRoot(cwd);
     if (!root)
         return false;
     try {
@@ -367,27 +310,44 @@ export function projectConfigTracked(cwd) {
 }
 /**
  * Per-surface defaults. Each adapter adds its own credential file to the
- * protected paths and its host's hook configuration plus the engine's own
- * files to the tamper paths.
+ * secrets and its host's hook configuration plus the engine's own files to the
+ * locked paths.
  */
 function surfaceDefaults(surface, env) {
     const home = homedir();
     const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-    const protectedPaths = [...DEFAULT_CONFIG.protectedPaths];
-    const guardPaths = [...guardConfigPaths(undefined, env), userConfigPath(env), pluginRoot];
+    const secrets = [...DEFAULT_CONFIG.secrets];
+    const locked = [...guardConfigPaths(undefined, env), userConfigPath(env), pluginRoot];
     if (surface === 'claude' || surface === 'claude-go') {
-        protectedPaths.push(join(home, '.claude', '.credentials.json'), join(home, '.claude-go', '.credentials.json'), join(home, '.claude-go', 'settings.json'));
+        secrets.push(join(home, '.claude', '.credentials.json'), join(home, '.claude-go', '.credentials.json'), join(home, '.claude-go', 'settings.json'));
         for (const profile of ['.claude', '.claude-go']) {
             const dir = join(home, profile);
-            guardPaths.push(join(dir, 'settings.json'), join(dir, 'settings.local.json'), join(dir, 'plugins'));
+            locked.push(join(dir, 'settings.json'), join(dir, 'settings.local.json'), join(dir, 'plugins'));
         }
     }
     if (surface === 'opencode') {
-        protectedPaths.push(join(home, '.local', 'share', 'opencode', 'auth.json'));
+        secrets.push(join(home, '.local', 'share', 'opencode', 'auth.json'));
         const configDir = join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
-        guardPaths.push(join(configDir, 'opencode.jsonc'), join(configDir, 'opencode.json'), join(configDir, 'node_modules', '@ddtcorex', 'maestro-skills'));
+        locked.push(join(configDir, 'opencode.jsonc'), join(configDir, 'opencode.json'), join(configDir, 'node_modules', '@ddtcorex', 'maestro-skills'));
     }
-    return { protectedPaths, guardPaths };
+    return { secrets, locked };
+}
+/** Read one project config file as a layer, reporting untracked and invalid files. */
+export function readProjectLayer(root, problems) {
+    const projectPath = join(root, '.maestro', 'guard.json');
+    if (!existsSync(projectPath))
+        return undefined;
+    if (!projectConfigTracked(root)) {
+        problems.push(`project config ${projectPath} is untracked by git; ignored`);
+        return undefined;
+    }
+    try {
+        return { raw: JSON.parse(readFileSync(projectPath, 'utf8')), root };
+    }
+    catch (e) {
+        problems.push(`project config ${projectPath} is not valid JSON (${e.message}); ignored`);
+        return undefined;
+    }
 }
 /**
  * Read both policy files and resolve the effective config. A missing or
@@ -408,26 +368,20 @@ export async function loadGuardConfig(options = {}) {
             problems.push(`user config ${userPath} is not valid JSON (${e.message}); built-in defaults stay in force`);
         }
     }
-    let project;
-    const projectPath = projectConfigPath(cwd);
-    if (projectPath && existsSync(projectPath)) {
-        if (!projectConfigTracked(cwd)) {
-            problems.push(`project config ${projectPath} is untracked by git; ignored`);
-        }
-        else {
-            try {
-                project = JSON.parse(readFileSync(projectPath, 'utf8'));
-            }
-            catch (e) {
-                problems.push(`project config ${projectPath} is not valid JSON (${e.message}); ignored`);
-            }
+    const layers = options.projects ? [...options.projects] : [];
+    if (!options.projects) {
+        const root = repoRoot(cwd);
+        if (root) {
+            const layer = readProjectLayer(root, problems);
+            if (layer)
+                layers.push(layer);
         }
     }
     const resolved = resolveGuardConfig({
         base: options.surface ? surfaceDefaults(options.surface, env) : undefined,
         surface: options.surface,
         user,
-        project,
+        projects: layers,
     });
     return { ...resolved, problems: [...problems, ...resolved.problems] };
 }

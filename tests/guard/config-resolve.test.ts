@@ -11,6 +11,7 @@ import {
   resolveGuardConfig,
   userConfigPath,
 } from '../../plugins/maestro-guard/src/config.js'
+import { evaluateCall } from '../../plugins/maestro-guard/src/evaluate.js'
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -27,136 +28,137 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' })
 }
 
-describe('rules merge is safety-max', () => {
-  it('lets the user lower a default tier', () => {
-    const r = resolveGuardConfig({ user: { rules: { 'read-secret': 'allow' } } })
-    expect(r.config.rules['read-secret']).toBe('allow')
-    expect(r.sources.rules).toBe('user')
+async function projectRepo(config: unknown): Promise<string> {
+  const repo = await tempDir('guard-proj-')
+  git(repo, 'init', '-q', '-b', 'main')
+  await mkdir(join(repo, '.maestro'), { recursive: true })
+  await writeFile(join(repo, '.maestro', 'guard.json'), JSON.stringify(config))
+  git(repo, 'add', '.maestro/guard.json')
+  git(repo, 'commit', '-q', '-m', 'guard config')
+  return repo
+}
+
+describe('rules merge', () => {
+  it('reports an unknown rule id and changes no rule', () => {
+    const r = resolveGuardConfig({ user: { rules: { 'git.push.protectd': 'deny' } } })
+    expect(r.config.rules).toEqual(DEFAULT_CONFIG.rules)
+    expect(r.problems.some((p) => p.includes('git.push.protectd'))).toBe(true)
   })
 
-  it('lets the project raise above the user effective tier', () => {
-    const r = resolveGuardConfig({
-      user: { rules: { 'read-secret': 'allow' } },
-      project: { rules: { 'read-secret': 'ask' } },
-    })
-    expect(r.config.rules['read-secret']).toBe('ask')
+  it('names the new id for a renamed rule', () => {
+    const r = resolveGuardConfig({ user: { rules: { 'secret.access': 'allow' } } })
+    expect(r.config.rules['read-secret']).toBe(DEFAULT_CONFIG.rules['read-secret'])
+    expect(r.problems.some((p) => p.includes('secret.access') && p.includes('read-secret'))).toBe(true)
   })
 
-  it('ignores and reports a project tier lower than the user effective tier', () => {
-    const r = resolveGuardConfig({
-      user: { rules: { 'read-secret': 'deny' } },
-      project: { rules: { 'read-secret': 'allow' } },
-    })
-    expect(r.config.rules['read-secret']).toBe('deny')
-    expect(r.problems.some((p) => p.includes('read-secret'))).toBe(true)
-  })
-})
-
-describe('list merge is a union', () => {
-  it('keeps default and user protected branches', () => {
-    const r = resolveGuardConfig({ user: { protectedBranches: ['master'] } })
-    expect(r.config.protectedBranches).toEqual(expect.arrayContaining(['master', 'main']))
+  it('lets the project raise merge to ask and reports push-force allow as ignored', () => {
+    const raised = resolveGuardConfig({ project: { rules: { merge: 'ask' } } })
+    expect(raised.config.rules.merge).toBe('ask')
+    const lowered = resolveGuardConfig({ project: { rules: { 'push-force': 'allow' } } })
+    expect(lowered.config.rules['push-force']).toBe('ask')
+    expect(lowered.problems.some((p) => p.includes('push-force'))).toBe(true)
   })
 
-  it('adds project protected branches and no layer removes an entry', () => {
-    const r = resolveGuardConfig({
-      user: { protectedBranches: ['develop'] },
-      project: { protectedBranches: ['release/*'] },
-    })
-    expect(r.config.protectedBranches).toEqual(expect.arrayContaining(['master', 'main', 'develop', 'release/*']))
-  })
-
-  it('always unions guardPaths across defaults, user and project', () => {
-    const r = resolveGuardConfig({
-      user: { guardPaths: ['/user/guard.json'] },
-      project: { guardPaths: ['/project/guard.json'] },
-    })
-    expect(r.config.guardPaths).toEqual(expect.arrayContaining([...DEFAULT_CONFIG.guardPaths, '/user/guard.json', '/project/guard.json']))
+  it('reports an owner rules.locked and keeps the deny', async () => {
+    const dir = await tempDir()
+    const user = join(dir, 'guard.json')
+    await writeFile(user, JSON.stringify({ rules: { locked: 'allow' } }))
+    const r = await loadGuardConfig({ cwd: dir, env: { MAESTRO_GUARD_USER_CONFIG: user } })
+    expect(r.problems.some((p) => p.includes('locked'))).toBe(true)
+    const ev = await evaluateCall(
+      { tool: 'write', args: { file_path: DEFAULT_CONFIG.locked[0], content: 'x' }, cwd: dir },
+      { env: { MAESTRO_GUARD_USER_CONFIG: user } },
+    )
+    expect(ev.level).toBe('deny')
   })
 })
 
-describe('switches and user-only fields', () => {
-  it('lets the user turn a default protection off', () => {
-    const r = resolveGuardConfig({ user: { journal: { enabled: false }, workingDirContainment: { enabled: false } } })
-    expect(r.config.journal.enabled).toBe(false)
-    expect(r.config.workingDirContainment.enabled).toBe(false)
+describe('lists merge is a union', () => {
+  it('adds project branches to the defaults', () => {
+    const r = resolveGuardConfig({ project: { branches: ['dev'] } })
+    expect(r.config.branches).toEqual(['master', 'main', 'dev'])
   })
 
-  it('ignores and reports a project switch that tries to turn a protection off', () => {
-    const r = resolveGuardConfig({
-      user: { journal: { enabled: true }, workingDirContainment: { enabled: true } },
-      project: { journal: { enabled: false }, workingDirContainment: { enabled: false, spillReads: false } },
-    })
-    expect(r.config.journal.enabled).toBe(true)
-    expect(r.config.workingDirContainment.enabled).toBe(true)
-    expect(r.config.workingDirContainment.spillReads).toBe(true)
-    expect(r.problems.filter((p) => p.includes('journal.enabled') || p.includes('workingDirContainment'))).toHaveLength(3)
+  it('resolves project paths against the repository root and keeps the defaults', () => {
+    const r = resolveGuardConfig({ project: { locked: ['.env.production'] }, projectRoot: '/repo' })
+    expect(r.config.locked).toEqual(expect.arrayContaining([...DEFAULT_CONFIG.locked, '/repo/.env.production']))
   })
 
-  it('lets a project turn a protection on that the user turned off', () => {
-    const r = resolveGuardConfig({
-      user: { journal: { enabled: false } },
-      project: { journal: { enabled: true } },
-    })
-    expect(r.config.journal.enabled).toBe(true)
+  it('accepts ~ in both files', () => {
+    const r = resolveGuardConfig({ user: { secrets: ['~/keys.json'] }, project: { secrets: ['~/project.json'] } })
+    expect(r.config.secrets.some((p) => p.includes('/keys.json'))).toBe(true)
+    expect(r.config.secrets.some((p) => p.includes('/project.json'))).toBe(true)
   })
 
-  it('reports journal numbers and blacklist in a project file and never applies them', () => {
+  it('reports the retired key names', () => {
     const r = resolveGuardConfig({
-      project: {
-        journal: { retainDays: 1, retainFiles: 1, allowCounters: false },
-        blacklist: { patterns: ['example-word'], placeholders: { 'example-word': 'placeholder' } },
-      },
+      user: { protectedBranches: ['x'], protectedPaths: ['/x'], guardPaths: ['/y'], journal: {}, workingDirContainment: {}, cwdContainment: {} },
     })
-    expect(r.config.journal.retainDays).toBe(DEFAULT_CONFIG.journal.retainDays)
-    expect(r.config.journal.retainFiles).toBe(DEFAULT_CONFIG.journal.retainFiles)
-    expect(r.config.journal.allowCounters).toBe(DEFAULT_CONFIG.journal.allowCounters)
-    expect(r.config.blacklist).toBeUndefined()
-    for (const key of ['retainDays', 'retainFiles', 'allowCounters', 'blacklist']) {
-      expect(r.problems.some((p) => p.includes(key)), key).toBe(true)
-    }
-  })
-
-  it('accepts the blacklist in the user file only', () => {
-    const r = resolveGuardConfig({
-      user: { blacklist: { patterns: ['example-word'], placeholders: { 'example-word': 'placeholder' } } },
-    })
-    expect(r.config.blacklist).toEqual({ patterns: ['example-word'], placeholders: { 'example-word': 'placeholder' } })
+    const joined = r.problems.join('\n')
+    expect(joined).toContain('branches')
+    expect(joined).toContain('secrets')
+    expect(joined).toContain('locked')
+    expect(joined).toContain('journalDays')
+    expect(joined).toContain('rules')
   })
 })
 
 describe('per-key validation', () => {
-  it('drops an unknown key and a wrong type per key while neighbours apply', () => {
+  it('reports and ignores project blacklist and journalDays, and owner verify', () => {
     const r = resolveGuardConfig({
-      user: {
-        unknownKey: true,
-        protectedBranches: 'master',
-        protectedPaths: ['/user/protected'],
-        rules: { 'publish': 'bogus', 'read-secret': 'log' },
-        workingDirContainment: { enabled: 'yes', spillReads: false },
-      },
+      user: { verify: ['make test'] },
+      project: { blacklist: ['word'], journalDays: 7 },
     })
-    expect(r.config.protectedBranches).toEqual(DEFAULT_CONFIG.protectedBranches)
-    expect(r.config.protectedPaths).toEqual(expect.arrayContaining(['/user/protected']))
-    expect(r.config.rules['publish']).toBe(DEFAULT_CONFIG.rules['publish'])
-    expect(r.config.rules['read-secret']).toBe('log')
-    expect(r.config.workingDirContainment.enabled).toBe(DEFAULT_CONFIG.workingDirContainment.enabled)
-    expect(r.config.workingDirContainment.spillReads).toBe(false)
-    expect(r.problems.length).toBeGreaterThanOrEqual(4)
+    expect(r.config.blacklist).toEqual([])
+    expect(r.config.journalDays).toBe(30)
+    expect(r.config.verify).toBeUndefined()
+    for (const key of ['verify', 'blacklist', 'journalDays']) {
+      expect(r.problems.some((p) => p.includes(key)), key).toBe(true)
+    }
   })
 
-  it('rejects cwdContainment with a message naming workingDirContainment', () => {
-    const r = resolveGuardConfig({ user: { cwdContainment: { enabled: false } } })
-    expect(r.problems.some((p) => p.includes('cwdContainment') && p.includes('workingDirContainment'))).toBe(true)
+  it('accepts journalDays 0 and rejects -1 and a string with the default kept', () => {
+    expect(resolveGuardConfig({ user: { journalDays: 0 } }).config.journalDays).toBe(0)
+    for (const bad of [-1, '30']) {
+      const r = resolveGuardConfig({ user: { journalDays: bad } })
+      expect(r.config.journalDays, String(bad)).toBe(30)
+      expect(r.problems.length).toBeGreaterThan(0)
+    }
   })
 
-  it('falls back to defaults for unparseable user JSON', async () => {
+  it('turns invalid verify values into an error setting', () => {
+    for (const bad of [[], 'make test', ['a', 'a']] as unknown[]) {
+      const r = resolveGuardConfig({ project: { verify: bad } })
+      expect(r.config.verify, JSON.stringify(bad)).toHaveProperty('error')
+    }
+  })
+})
+
+describe('locked paths', () => {
+  it('denies writing a locked path, allows reading it, and does not match the .example file', async () => {
+    const repo = await projectRepo({ locked: ['.env.production'] })
+    const env = { MAESTRO_GUARD_USER_CONFIG: join(repo, 'missing-user.json'), MAESTRO_GUARD_STATE_DIR: join(repo, 'state') }
+    const write = await evaluateCall({ tool: 'write', args: { file_path: '.env.production', content: 'x' }, cwd: repo }, { env })
+    expect(write.level).toBe('deny')
+    const sed = await evaluateCall({ tool: 'bash', args: { command: 'sed -i s/a/b/ .env.production' }, cwd: repo }, { env })
+    expect(sed.level).toBe('deny')
+    const read = await evaluateCall({ tool: 'read', args: { file_path: '.env.production' }, cwd: repo }, { env })
+    expect(read.level).toBe('allow')
+    const example = await evaluateCall({ tool: 'write', args: { file_path: '.env.production.example', content: 'x' }, cwd: repo }, { env })
+    expect(example.level).toBe('allow')
+  })
+
+  it('appends the first problem to an ask reason and points to show for more', async () => {
     const dir = await tempDir()
     const user = join(dir, 'guard.json')
-    await writeFile(user, '{ not json')
-    const r = await loadGuardConfig({ cwd: dir, env: { MAESTRO_GUARD_USER_CONFIG: user } })
-    expect(r.config).toEqual(DEFAULT_CONFIG)
-    expect(r.problems.some((p) => p.toLowerCase().includes('json'))).toBe(true)
+    await writeFile(user, JSON.stringify({ rules: { 'git.push.protectd': 'deny', bogus: 1 } }))
+    const ev = await evaluateCall(
+      { tool: 'bash', args: { command: 'git push origin master' }, cwd: dir },
+      { env: { MAESTRO_GUARD_USER_CONFIG: user, MAESTRO_GUARD_STATE_DIR: join(dir, 'state') } },
+    )
+    expect(ev.level).toBe('ask')
+    expect(ev.reason).toContain('run maestro-guard show')
+    expect(ev.reason).toContain('git.push.protectd')
   })
 })
 
@@ -191,17 +193,26 @@ describe('config files', () => {
   })
 
   it('applies a tracked project file on top of the user file', async () => {
-    const dir = await tempDir()
-    const user = join(dir, 'user.json')
+    const repo = await tempDir()
+    const user = join(repo, 'user.json')
     await writeFile(user, JSON.stringify({ rules: { 'read-secret': 'allow' } }))
-    git(dir, 'init', '-q', '-b', 'main')
-    await mkdir(join(dir, '.maestro'), { recursive: true })
-    await writeFile(join(dir, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'read-secret': 'ask' } }))
-    git(dir, 'add', '.maestro/guard.json')
-    git(dir, 'commit', '-q', '-m', 'add guard config')
-    expect(projectConfigTracked(dir)).toBe(true)
-    const r = await loadGuardConfig({ cwd: dir, env: { MAESTRO_GUARD_USER_CONFIG: user } })
+    git(repo, 'init', '-q', '-b', 'main')
+    await mkdir(join(repo, '.maestro'), { recursive: true })
+    await writeFile(join(repo, '.maestro', 'guard.json'), JSON.stringify({ rules: { 'read-secret': 'ask' } }))
+    git(repo, 'add', '.maestro/guard.json')
+    git(repo, 'commit', '-q', '-m', 'add guard config')
+    expect(projectConfigTracked(repo)).toBe(true)
+    const r = await loadGuardConfig({ cwd: repo, env: { MAESTRO_GUARD_USER_CONFIG: user } })
     expect(r.config.rules['read-secret']).toBe('ask')
     expect(r.sources.rules).toBe('project')
+  })
+
+  it('falls back to defaults for unparseable user JSON', async () => {
+    const dir = await tempDir()
+    const user = join(dir, 'guard.json')
+    await writeFile(user, '{ not json')
+    const r = await loadGuardConfig({ cwd: dir, env: { MAESTRO_GUARD_USER_CONFIG: user } })
+    expect(r.config).toEqual(DEFAULT_CONFIG)
+    expect(r.problems.some((p) => p.toLowerCase().includes('json'))).toBe(true)
   })
 })

@@ -3,5 +3,5 @@ export { decide, renderReason } from './decide.mjs';
 export { branchOf, evaluateCall } from './evaluate.mjs';
 export { redact } from './redact.mjs';
 export { Journal, journalDir, journalLockPath, journalPath } from './journal.mjs';
-export { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, projectConfigPath, projectConfigTracked, resolveGuardConfig, userConfigPath, } from './config.mjs';
+export { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, projectConfigPath, projectConfigTracked, parseVerify, resolveGuardConfig, userConfigPath, } from './config.mjs';
 export { parsePatternsMarkdown, scanBlacklist } from './blacklist.mjs';

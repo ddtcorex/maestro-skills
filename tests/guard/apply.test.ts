@@ -86,7 +86,7 @@ describe('apply() wiring', () => {
   it('denies a contract mismatch and journals no entry when the user config disables the journal', async () => {
     const quiet = await mkdtemp(join(tmpdir(), 'guard-apply-quiet-'))
     const { writeFile } = await import('node:fs/promises')
-    await writeFile(join(quiet, 'user-guard.json'), JSON.stringify({ journal: { enabled: false } }))
+    await writeFile(join(quiet, 'user-guard.json'), JSON.stringify({ journalDays: 0 }))
     const prevState = process.env.MAESTRO_GUARD_STATE_DIR
     const prevUser = process.env.MAESTRO_GUARD_USER_CONFIG
     process.env.MAESTRO_GUARD_STATE_DIR = quiet

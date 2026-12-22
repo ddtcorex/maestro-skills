@@ -14,7 +14,7 @@ import {
   SHELL_VERBS,
   type Segment,
 } from './parse.js'
-import { isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, pathSpellings } from './paths.js'
+import { isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.js'
 
 /**
  * The closed set of rule ids the classifier can emit (the empty id is the
@@ -64,29 +64,12 @@ export const DEFAULT_TIERS: Record<string, Tier> = {
   'run-remote': 'ask',
 }
 
-/**
- * The `domains.guard.workingDirContainment` block after config merge. Both
- * switches default to `true` in `DEFAULT_CONFIG`, so an absent block here is
- * read as the documented default (containment ON) rather than as an escape
- * hatch — a caller that cannot read config must never disarm the rule.
- */
-export interface WorkingDirContainmentSettings {
-  /** `false` disables the `write-outside` rule entirely. */
-  enabled?: boolean
-  /** `false` removes the runtime-spill exemption (the OS temp exemption stays). */
-  spillReads?: boolean
-}
-
 export interface RuleSettings {
-  protectedBranches: string[]
-  protectedPaths: string[]
-  guardPaths: string[]
-  /**
-   * Optional so a direct `classify` caller (tests, tools) that has no config
-   * reading still gets the safe default; `index.ts` always threads the merged
-   * `domains.guard` block through.
-   */
-  workingDirContainment?: WorkingDirContainmentSettings
+  branches: string[]
+  secrets: string[]
+  locked: string[]
+  /** Repository roots the configured paths may be spelled relative to. */
+  roots?: string[]
 }
 
 export interface Verdict {
@@ -182,7 +165,7 @@ const WRITE_REDIRECT = /^(?:[0-9]+)?(?:&>>?|>>?|>\|)$/
  * actually in use (`read`/`write`/`edit`) were never matched. The OS temp dir is
  * exempt (`isWithinTempDir`) so scratch work stays frictionless; the runtime
  * spill dir is a subdirectory of it and keeps its explicit exemption while
- * `workingDirContainment.spillReads` is on. Both exemptions are resolved against
+ * The spill dir and the temp dir are both resolved against
  * the SAME base as the containment test — the session cwd — so the two can never
  * disagree about a relative target.
  *
@@ -191,8 +174,8 @@ const WRITE_REDIRECT = /^(?:[0-9]+)?(?:&>>?|>>?|>\|)$/
  * exemption first would make `spillReads: false` a no-op for every absolute
  * spill path — the "documented but inert" failure the wiring closes.
  */
-function isExemptWritePath(path: string, cwd: string, containment?: WorkingDirContainmentSettings): boolean {
-  if (isRuntimeSpillPath(path, cwd)) return containment?.spillReads !== false
+function isExemptWritePath(path: string, cwd: string): boolean {
+  if (isRuntimeSpillPath(path, cwd)) return true
   return isWithinTempDir(path, cwd)
 }
 
@@ -340,7 +323,7 @@ function isImplicitRefspec(refspec: string): boolean {
  * git push origin HEAD` must ask because the branch cannot be proven safe.
  */
 function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?: string): Verdict[] {
-  const branches = ctx.settings.protectedBranches
+  const branches = ctx.settings.branches
   const out: Verdict[] = []
   if (namesProtectedBranch(seg, branches)) {
     out.push({ ruleId: 'push-protected', tier: 'ask', target: command })
@@ -519,21 +502,6 @@ function ambiguousVerdict(seg: Segment, command: string): Verdict | undefined {
 }
 
 const ALLOW = (target: string): Verdict => ({ ruleId: '', tier: 'allow', target })
-
-/**
- * Every spelling of the guard's own paths: the absolute forms from config plus
- * their `~`/`$HOME`/`${HOME}` forms (`pathSpellings`). A command can reach a
- * guarded file through any of them, and the previous absolute-only test missed
- * exactly that.
- */
-function guardPathMatchers(guardPaths: string[]): string[] {
-  const out = new Set<string>()
-  for (const p of guardPaths) {
-    if (typeof p !== 'string' || p === '') continue
-    for (const s of pathSpellings(p)) out.add(s)
-  }
-  return [...out]
-}
 
 /**
  * True when this parsed segment EDITS one of the guard's own paths.
@@ -782,11 +750,12 @@ function scriptSegments(seg: Segment): Segment[] {
  * <path>" is text ABOUT the path, and testing the whole surface made it ask.
  * The path detection stays over the argv, so quoting cannot hide a real access.
  */
-function isAccess(seg: Segment, protectedPaths: string[]): boolean {
+function isAccess(seg: Segment, secrets: string[], roots: string[] = []): boolean {
   const verb = baseName(seg.verb)
   if (verb !== undefined && MENTION_VERBS.has(verb)) return false
   const argvSurface = seg.argv.join(' ')
-  if (!isBlockedPath(argvSurface, protectedPaths)) return false
+  if (!isBlockedPath(argvSurface)) return false
+  if (!matchesConfiguredPath(argvSurface, secrets, roots)) return false
   return seg.ambiguous || (verb !== undefined && ACCESS_VERBS.test(verb))
 }
 
@@ -812,8 +781,8 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
   const path = extractPathField(args)
   const target = command ?? path ?? tool
   const out: Verdict[] = []
-  const guardSpellings = guardPathMatchers(settings.guardPaths)
-  const touchesGuardConfig = (text: string) => guardSpellings.some((p) => text.includes(p))
+  const roots = settings.roots ?? []
+  const touchesGuardConfig = (text: string) => matchesConfiguredPathTarget(text, cwd, settings.locked, roots)
   // Parsed once and shared: the tamper check and the rule loop judge the same
   // segments, wrappers already removed.
   const segs = command !== undefined ? unwrapSegments(parseCommand(command)) : []
@@ -821,7 +790,7 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
   // (`echo <journal> | xargs rm -f`), so the tamper check needs to know whether a
   // guard path was named upstream AND carried here. The parser keeps the operator
   // as the previous segment's last token, so `&&`/`;`/`||` cannot borrow a path.
-  const namesGuardPath = (text: string) => guardSpellings.some((p) => text.includes(p))
+  const namesGuardPath = (text: string) => matchesConfiguredPath(text, settings.locked, roots)
   const pipedFromGuardPath = (i: number) => {
     // Walk LEFT while the chain is still one pipeline: the operator carrying a
     // segment's stdout is kept as its last argv token, so the first segment in that
@@ -844,11 +813,11 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
   }
 
   if (FILE_TOOLS.has(tool)) {
-    if (path && isBlockedPath(path, settings.protectedPaths)) {
+    if (path && (isBlockedPath(path) || matchesConfiguredPathTarget(path, cwd, settings.secrets, roots))) {
       out.push({ ruleId: 'read-secret', tier: 'ask', target: path })
     }
-    if (WRITE_FILE_TOOLS.has(tool) && path && cwd && settings.workingDirContainment?.enabled !== false
-      && isOutsideCwd(path, cwd) && !isExemptWritePath(path, cwd, settings.workingDirContainment)) {
+    if (WRITE_FILE_TOOLS.has(tool) && path && cwd
+      && isOutsideCwd(path, cwd) && !isExemptWritePath(path, cwd)) {
       out.push({ ruleId: 'write-outside', tier: 'ask', target: path })
     }
     // Tool content is never scanned — an analysis/write call is not an access.
@@ -861,7 +830,7 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
     // (`git -C <dir> push …`, `npm -w <name> publish`) and wrappers
     // (`bash -c …`), which is where the raw matchers lost them.
     for (const seg of segs) {
-      if (isAccess(seg, settings.protectedPaths)) {
+      if (isAccess(seg, settings.secrets, roots)) {
         out.push({ ruleId: 'read-secret', tier: 'ask', target: command })
       }
     }
@@ -885,7 +854,7 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
       if (namesGhStatement(seg, RAW_GH_RELEASE)) {
         out.push({ ruleId: 'release', tier: 'ask', target: command })
       }
-      if (deletesProtectedBranchProtection(seg, settings.protectedBranches)) {
+      if (deletesProtectedBranchProtection(seg, settings.branches)) {
         out.push({ ruleId: 'unprotect-branch', tier: 'ask', target: command })
       }
       if (baseName(seg.verb) === 'git' && isPushSegment(seg)) {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { classify } from '../../plugins/maestro-guard/src/rules.js'
 
-const settings = { protectedBranches: ['master', 'main'], protectedPaths: [], guardPaths: [] }
+const settings = { branches: ['master', 'main'], secrets: [], locked: [] }
 const run = (command: string, branch = 'feature') =>
   classify({ tool: 'bash', args: { command }, cwd: '/repo', settings, branchOf: () => branch })
 const rule = (command: string, branch?: string) => run(command, branch).ruleId
@@ -292,7 +292,7 @@ describe('the push is judged by the branch of the COMMAND target, not the sessio
 })
 
 describe('the protected branch list is configuration', () => {
-  const custom = { protectedBranches: ['release'], protectedPaths: [], guardPaths: [] }
+  const custom = { branches: ['release'], secrets: [], locked: [] }
   const runCustom = (command: string) =>
     classify({ tool: 'bash', args: { command }, cwd: '/repo', settings: custom, branchOf: () => 'feature' })
 

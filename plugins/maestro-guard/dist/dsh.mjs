@@ -146,7 +146,7 @@ export default {
         // here — unlike the per-call rule config, a settings change needs a host
         // restart.
         const bootConfig = (await loadGuardConfig({ surface: DSH_SURFACE }).catch(() => ({ config: DEFAULT_CONFIG }))).config;
-        const journal = new Journal({ journal: bootConfig.journal, rotate: true, counters: true });
+        const journal = new Journal({ journal: { enabled: bootConfig.journalDays > 0, retainDays: bootConfig.journalDays }, rotate: true, counters: true });
         const requestApproval = async (req) => {
             const approval = ctx.get('approval');
             if (!approval || req.agent === undefined)

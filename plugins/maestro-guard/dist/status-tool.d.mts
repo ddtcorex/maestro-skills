@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { type Journal, type JournalEntry } from './journal.mjs';
-import type { GuardConfigV2 } from './config.mjs';
+import type { GuardConfig } from './config.mjs';
 import type { Tier } from './tiers.mjs';
 /** How many recent decisions `maestro_guard_status` returns. */
 export declare const RECENT_LIMIT = 20;
@@ -32,7 +32,7 @@ export interface StatsResult {
 }
 export interface StatusDeps {
     journal: Journal;
-    config: () => Promise<GuardConfigV2>;
+    config: () => Promise<GuardConfig>;
 }
 /**
  * The two READ-ONLY journal tools. Every result is a fresh plain object built

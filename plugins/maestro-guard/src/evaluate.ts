@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { loadGuardConfig, type GuardConfigV2 } from './config.js'
+import { loadGuardConfig, repoRoot, type GuardConfig } from './config.js'
 import { classifyAll, type ClassifyContext, type Verdict } from './rules.js'
 import { decide, renderReason } from './decide.js'
 import { redact } from './redact.js'
@@ -24,7 +24,7 @@ export interface Evaluation {
   top: Finding[]
   /** Names every rule in `top`. */
   reason: string
-  config: GuardConfigV2
+  config: GuardConfig
   problems: string[]
 }
 
@@ -32,7 +32,7 @@ export interface EvaluateOptions {
   surface?: string
   env?: NodeJS.ProcessEnv
   /** Pre-loaded config (adapters that already read it). */
-  config?: GuardConfigV2
+  config?: GuardConfig
   problems?: string[]
   branchOfFn?: (dir: string) => string | undefined
   classifyAllFn?: (ctx: ClassifyContext) => Verdict[]
@@ -49,6 +49,11 @@ export function branchOf(dir: string): string | undefined {
 }
 
 const TIER_RANK: Record<Tier, number> = { allow: 0, log: 1, ask: 2, deny: 3 }
+
+function rootsFor(cwd: string): string[] {
+  const root = repoRoot(cwd)
+  return root ? [root] : []
+}
 
 /** The one evaluation every adapter calls: classify every rule, resolve each level, strictest wins. */
 export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}): Promise<Evaluation> {
@@ -68,10 +73,10 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
     args: call.args,
     cwd: call.cwd,
     settings: {
-      protectedBranches: cfg.protectedBranches,
-      protectedPaths: cfg.protectedPaths,
-      guardPaths: cfg.guardPaths,
-      workingDirContainment: cfg.workingDirContainment,
+      branches: cfg.branches,
+      secrets: cfg.secrets,
+      locked: cfg.locked,
+      roots: rootsFor(cwd),
     },
     branchOf: opts.branchOfFn ?? branchOf,
   })
@@ -89,6 +94,10 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
     if (TIER_RANK[f.level] > TIER_RANK[level]) level = f.level
   }
   const top = findings.filter((f) => f.level === level)
-  const reason = top.map((f) => renderReason(f, redact)).join('; ')
+  let reason = top.map((f) => renderReason(f, redact)).join('; ')
+  if ((level === 'ask' || level === 'deny') && problems.length > 0) {
+    reason += ` — config: ${problems[0]}`
+    if (problems.length > 1) reason += '; run maestro-guard show for more'
+  }
   return { level, findings, top, reason, config: cfg, problems }
 }

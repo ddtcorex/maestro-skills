@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { loadGuardConfig } from './config.mjs';
+import { loadGuardConfig, repoRoot } from './config.mjs';
 import { classifyAll } from './rules.mjs';
 import { decide, renderReason } from './decide.mjs';
 import { redact } from './redact.mjs';
@@ -15,6 +15,10 @@ export function branchOf(dir) {
     }
 }
 const TIER_RANK = { allow: 0, log: 1, ask: 2, deny: 3 };
+function rootsFor(cwd) {
+    const root = repoRoot(cwd);
+    return root ? [root] : [];
+}
 /** The one evaluation every adapter calls: classify every rule, resolve each level, strictest wins. */
 export async function evaluateCall(call, opts = {}) {
     const env = opts.env ?? process.env;
@@ -33,10 +37,10 @@ export async function evaluateCall(call, opts = {}) {
         args: call.args,
         cwd: call.cwd,
         settings: {
-            protectedBranches: cfg.protectedBranches,
-            protectedPaths: cfg.protectedPaths,
-            guardPaths: cfg.guardPaths,
-            workingDirContainment: cfg.workingDirContainment,
+            branches: cfg.branches,
+            secrets: cfg.secrets,
+            locked: cfg.locked,
+            roots: rootsFor(cwd),
         },
         branchOf: opts.branchOfFn ?? branchOf,
     });
@@ -57,6 +61,11 @@ export async function evaluateCall(call, opts = {}) {
             level = f.level;
     }
     const top = findings.filter((f) => f.level === level);
-    const reason = top.map((f) => renderReason(f, redact)).join('; ');
+    let reason = top.map((f) => renderReason(f, redact)).join('; ');
+    if ((level === 'ask' || level === 'deny') && problems.length > 0) {
+        reason += ` — config: ${problems[0]}`;
+        if (problems.length > 1)
+            reason += '; run maestro-guard show for more';
+    }
     return { level, findings, top, reason, config: cfg, problems };
 }

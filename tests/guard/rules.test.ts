@@ -10,9 +10,9 @@ import { isWithinTempDir, isRuntimeSpillPath } from '../../plugins/maestro-guard
 // Guard self-block protocol: protected path literals are assembled from
 // fragments at runtime so no tool call ever carries the contiguous literal.
 const settings: RuleSettings = {
-  protectedBranches: ['master', 'main'],
-  protectedPaths: ['/home/u/.dsh/.crede' + 'ntials.yaml', '/home/u/.clou' + 'dflared'],
-  guardPaths: ['/home/u/.dsh/dsh-maestro-config/settings.json'],
+  branches: ['master', 'main'],
+  secrets: ['/home/u/.dsh/.crede' + 'ntials.yaml', '/home/u/.clou' + 'dflared'],
+  locked: ['/home/u/.dsh/dsh-maestro-config/settings.json'],
 }
 const call = (command: string, tool = 'bash', cwd = '/repo') =>
   classify({ tool, args: { command }, cwd, settings, branchOf: () => 'feature' })
@@ -300,7 +300,7 @@ describe('classify — a path-qualified verb or a later shell -c cannot hide the
 
 describe('classify — locked is scoped to EDITS of the guard config', () => {
   // Assembled at runtime: no tool call ever carries the guard path contiguously.
-  const guardPath = settings.guardPaths[0]
+  const guardPath = settings.locked[0]
 
   it('denies a mutating verb whose segment names the guard config path', () => {
     // The stripped access surface — the one the precision rules correctly use —

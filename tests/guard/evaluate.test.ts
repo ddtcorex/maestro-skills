@@ -20,7 +20,7 @@ async function envWithUser(user: unknown): Promise<NodeJS.ProcessEnv> {
 }
 
 const CREDENTIAL = defaultProtectedPaths('/home/u/.dsh')[0]
-const GUARD_SETTINGS = DEFAULT_CONFIG.guardPaths.find((p) => p.endsWith('settings.json')) ?? ''
+const GUARD_SETTINGS = DEFAULT_CONFIG.locked.find((p) => p.endsWith('settings.json')) ?? ''
 
 describe('evaluateCall', () => {
   it('reports every rule matched by the command and takes the strictest level', async () => {
