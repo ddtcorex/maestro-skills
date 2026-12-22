@@ -34,7 +34,7 @@ function checkTypes(obj, rules, scope) {
 }
 
 /** Effective loop config. Throws on any key or value outside the schema. */
-export function resolve({ user, project, userPath, projectPath } = {}) {
+export function resolve({ user, project, guard, guardPath, userPath, projectPath } = {}) {
   checkKeys(user, USER_KEYS, 'user')
   checkKeys(project, PROJECT_KEYS, 'project')
   checkKeys(user?.floors, FLOOR_KEYS, 'user.floors')
@@ -52,8 +52,19 @@ export function resolve({ user, project, userPath, projectPath } = {}) {
     else effective = m
   }
 
-  const checks = project?.checks ?? []
-  if (checks !== 'ci' && !(Array.isArray(checks) && checks.every((c) => typeof c === 'string'))) throw new Error('invalid project.checks')
+  let checks
+  if (project !== undefined && project !== null && Object.hasOwn(project, 'checks')) {
+    checks = project.checks
+    if (checks !== 'ci' && !(Array.isArray(checks) && checks.every((c) => typeof c === 'string'))) throw new Error('invalid project.checks')
+  } else if (guard !== undefined && guard !== null && guard.verify !== undefined) {
+    const verify = guard.verify
+    if (!Array.isArray(verify) || verify.length === 0) throw new Error('invalid guard.verify')
+    if (verify.some((s) => typeof s !== 'string' || s.trim() === '')) throw new Error('invalid guard.verify')
+    if (new Set(verify).size !== verify.length) throw new Error('invalid guard.verify')
+    checks = [...verify]
+  } else {
+    checks = []
+  }
 
   return {
     mode: effective,
@@ -71,7 +82,7 @@ export function resolve({ user, project, userPath, projectPath } = {}) {
     deploysOnMerge: project?.deploysOnMerge ?? false,
     mutation: project?.mutation ?? 'auto',
     rejected,
-    read: [userPath, projectPath].filter((p, i) => p && [user, project][i] !== undefined),
+    read: [userPath, projectPath, guardPath].filter((p, i) => p && [user, project, guard][i] !== undefined),
   }
 }
 
@@ -96,9 +107,11 @@ export function assertTracked(cwd, rel) {
 export function readConfigs(cwd, env = process.env) {
   const userPath = userConfigPath(env)
   const projectPath = join(cwd, '.maestro', 'loop.json')
+  const guardPath = join(cwd, '.maestro', 'guard.json')
   if (existsSync(join(cwd, 'maestro-loop.json'))) throw new Error('maestro-loop.json moved to .maestro/loop.json')
   if (existsSync(projectPath)) assertTracked(cwd, '.maestro/loop.json')
-  return { user: readJson(userPath), project: readJson(projectPath), userPath, projectPath }
+  if (existsSync(guardPath)) assertTracked(cwd, '.maestro/guard.json')
+  return { user: readJson(userPath), project: readJson(projectPath), guard: readJson(guardPath), userPath, projectPath, guardPath }
 }
 
 /** `host/owner/name` from an ssh or https remote URL. */
