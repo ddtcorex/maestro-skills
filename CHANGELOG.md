@@ -4,8 +4,8 @@
 
 ### Added
 
-- `maestro-guard verify` runs a project's `verify` steps on a clean tree, stops at the first failure, prints one line per step with its time, writes a receipt keyed by `HEAD^{tree}` under the repository's git common dir, and keeps the newest 50 receipts. `maestro-guard verify --status` reports whether `HEAD` has a pass. A small `bin/maestro-guard` node launcher puts the command on `PATH` for the steps.
-- The `push-unverified` rule: a push of a commit whose tree has no passing receipt is denied, unless the owner lowers the rule. Pushing with `--all`, `--mirror`, `--tags` or a variable, or changing git state in the same command before the push, asks for an explicit refspec or a separate command. Changing or removing `verify` compared with the remote base asks the owner. Every worktree of a repository shares the receipts, and writing into the receipt directory is a `locked` deny.
+- `maestro-guard verify` runs a project's `verify` steps on a clean tree, stops at the first failure, prints a line when a step starts and one with its time when it ends, writes a receipt keyed by `HEAD^{tree}` under the repository's git common dir, and keeps the newest 50 receipts. `maestro-guard verify --status` reports whether `HEAD` has a pass and exits 1 when it has none. A small `bin/maestro-guard` node launcher puts the command on `PATH` for the steps.
+- The `push-unverified` rule, for repositories that declare `verify`: a push of a commit whose tree has no passing receipt is denied, unless the owner lowers the rule. Pushing with `--all`, `--mirror`, `--tags` or a variable, or changing git state in the same command before the push, is denied with a message that says to use an explicit refspec or a separate command. Changing or removing `verify` compared with the remote base asks the owner. Every worktree of a repository shares the receipts, and writing into the receipt directory is a `locked` deny.
 - `maestro-process`'s verification loop reads `.maestro/guard.json` `verify` when `.maestro/loop.json` has no `checks` key; an explicit `checks` still wins.
 
 ### Changed
