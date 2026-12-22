@@ -81,6 +81,6 @@
     "@deepseek-ai/dsh-tools": "0.3.0-rc.4"
   },
   "bin": {
-    "maestro-guard": "./plugins/maestro-guard/dist/cli.mjs"
+    "maestro-guard": "./plugins/maestro-guard/bin/maestro-guard"
   }
 }
