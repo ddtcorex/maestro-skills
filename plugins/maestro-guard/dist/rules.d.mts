@@ -34,6 +34,7 @@ export interface ClassifyContext {
     settings: RuleSettings;
     branchOf?: (dir: string) => string | undefined;
 }
+export declare const RAW_GIT_PUSH: RegExp;
 /**
  * Classify one tool call into a rule id + default tier.
  *

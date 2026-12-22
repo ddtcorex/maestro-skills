@@ -36,12 +36,15 @@ function resolveDir(token: string | undefined, base: string | undefined): string
 
 /** `git -C <dir>` value of a git segment, or undefined. */
 function gitDir(seg: Segment, base: string | undefined): string | undefined {
-  for (let i = 1; i < seg.argv.length; i++) {
+  let dir: string | undefined
+  for (let i = 1; i < seg.argv.length && seg.argv[i] !== seg.subcommand; i++) {
     const word = seg.argv[i]
-    if (word === '-C') return resolveDir(seg.argv[i + 1], base)
-    if (word.startsWith('-C') && word.length > 2) return resolveDir(word.slice(2), base)
+    if (!word.startsWith('-C')) continue
+    // git applies each -C on top of the one before it.
+    dir = resolveDir(word.length > 2 ? word.slice(2) : seg.argv[++i], dir ?? base)
+    if (dir === undefined) return undefined
   }
-  return undefined
+  return dir
 }
 
 /**

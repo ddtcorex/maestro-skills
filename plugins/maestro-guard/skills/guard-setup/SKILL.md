@@ -74,7 +74,7 @@ maestro-guard verify [--status]    # run the verify steps, or report whether HEA
 maestro-guard blacklist [--config <file>] [--staged] [--suggest]
 ```
 
-`verify` refuses a dirty tree (untracked files included; ignored files are fine), runs the steps in order from the repository root, stops at the first failure, prints one line per step with its time, keeps the full output in `<git common dir>/maestro-verify/last.log` and on success writes a receipt keyed by `HEAD^{tree}`. A step that changes a tracked file or moves `HEAD` fails the run; a step that outlives 30 minutes is killed. The newest 50 receipts are kept, and every worktree of the repository shares them. `verify --status` reports whether `HEAD` has a pass.
+`verify` refuses a dirty tree (untracked files included; ignored files are fine), runs the steps in order from the repository root, stops at the first failure, prints a line when each step starts and one with its time when it ends, keeps the full output in `<git common dir>/maestro-verify/last.log` and on success writes a receipt keyed by `HEAD^{tree}`. A step that changes a tracked file or moves `HEAD` fails the run; a step that outlives 30 minutes is killed. The newest 50 receipts are kept, and every worktree of the repository shares them. `verify --status` reports whether `HEAD` has a pass and exits 1 when it has none. The steps can take minutes: run `verify` in the background when the agent's shell has a shorter time limit.
 
 `blacklist` takes its words only from the owner's `blacklist`. With no words it exits 1 and says where to add them. Without `--config` it scans the tracked files of the current repository.
 

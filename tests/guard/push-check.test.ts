@@ -281,4 +281,53 @@ describe('push-unverified', () => {
     expect((await check(f, 'git push origin')).level).toBe('allow')
     expect(remoteHead(f.repo, 'f')).toBeUndefined()
   })
+
+  it.each([
+    'git commit --allow-empty -m x && git push origin f',
+    'git push origin "$B"',
+    'git push --all',
+    'git push --tags',
+    'timeout 60 git push origin f',
+  ])('says nothing in a repository without verify: %s', async (command) => {
+    const f = await fixture()
+    expect((await check(f, command)).findings.map((v) => v.ruleId)).not.toContain('push-unverified')
+  })
+
+  it.each(['timeout 60 git push origin f', '(git push origin f)'])(
+    'denies a push it cannot resolve in a repository with verify: %s',
+    async (command) => {
+      const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+      expect((await check(f, command)).top.map((v) => v.ruleId)).toEqual(['push-unverified'])
+    },
+  )
+
+  it('follows every -C of one git command', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    const ev = await evaluateCall(
+      { tool: 'bash', args: { command: 'git -C / -C r push origin f'.replace('/', f.base) }, cwd: '/' },
+      { env: f.env },
+    )
+    expect(ev.level).toBe('deny')
+  })
+
+  it('asks when the repository of a push is a variable', async () => {
+    const f = await fixture()
+    expect((await check(f, 'git -C "$R" push origin f')).level).toBe('ask')
+  })
+
+  it('denies when git cannot read the pushed settings', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    await verifyNow(f.repo, f.env)
+    const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    const bin = join(f.base, 'bin')
+    await mkdir(bin)
+    await writeFile(join(bin, 'git'), `#!/bin/sh\n[ "$1" = show ] && kill -9 $$\nexec ${real} "$@"\n`, { mode: 0o755 })
+    const path = process.env.PATH
+    process.env.PATH = `${bin}:${path}`
+    try {
+      expect((await check(f, 'git push origin f')).level).toBe('deny')
+    } finally {
+      process.env.PATH = path
+    }
+  })
 })
