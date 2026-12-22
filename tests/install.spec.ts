@@ -1,13 +1,22 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, lstatSync, mkdtempSync, readdirSync, symlinkSync } from 'node:fs'
+import { appendFileSync, lstatSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { ALL_SKILLS, repoRoot } from './helpers/skills'
 import { AREAS } from '../src/areas.ts'
 
+const homes: string[] = []
+function tempHome(): string {
+  const home = mkdtempSync(join(tmpdir(), 'maestro-install-'))
+  homes.push(home)
+  return home
+}
+// Each install is thousands of files: left behind, a few runs fill a tmpfs.
+afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })))
+
 // The installer pulls its cache clone; a clone of this checkout makes that pull local.
-function run(args: string[], home = mkdtempSync(join(tmpdir(), 'maestro-install-'))) {
+function run(args: string[], home = tempHome()) {
   const cache = join(home, 'cache')
   execFileSync('git', ['clone', '-q', repoRoot, cache])
   // CI checks out a detached merge ref with no local branch, so the clone is detached too;
