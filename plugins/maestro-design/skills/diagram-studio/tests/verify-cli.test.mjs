@@ -24,11 +24,9 @@ describe('verify-mermaid CLI', () => {
   });
 
   it('reads from path when isPath', () => {
-    // In maestro-skills repo CI, docs/architecture.md does not exist (it's at maestro-harness/docs).
-    // Try candidate paths, fallback to temp file fixture.
+    // Try local candidate paths, fall back to a temp file fixture.
     const candidates = [
       path.resolve(__dirname, '../../../../docs/architecture.md'), // old wrong path
-      path.resolve(__dirname, '../../../docs/architecture.md'), // maestro-harness/docs
       path.resolve(__dirname, '../../docs/architecture.md'),
       'docs/architecture.md',
     ];
