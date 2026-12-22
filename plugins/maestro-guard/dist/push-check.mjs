@@ -4,6 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseVerify } from './config.mjs';
 import { readReceipt } from './verify.mjs';
+import { stripQuoted } from './parse.mjs';
+import { RAW_GIT_PUSH } from './rules.mjs';
 const GIT_TIMEOUT_MS = 2000;
 const ALLOWED_BEFORE_PUSH = new Set([
     'status', 'log', 'diff', 'show', 'rev-parse', 'fetch', 'remote',
@@ -35,6 +37,10 @@ function isPushSegment(seg) {
         return true;
     return seg.ambiguous && (seg.argv.includes('push') || seg.refspecs.includes('push'));
 }
+/** A push inside a wrapper the parser does not unwrap, such as `timeout 60 git push`. */
+function isWrappedPush(seg) {
+    return seg.ambiguous && RAW_GIT_PUSH.test(stripQuoted(seg.raw));
+}
 function sourceOf(refspec) {
     return refspec.replace(/^\+/, '').split(':')[0];
 }
@@ -45,8 +51,11 @@ function readGuardAt(repo, commit) {
             cwd: repo, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'],
         });
     }
-    catch {
-        return { kind: 'none' };
+    catch (e) {
+        // git exits 128 when the commit has no such file; anything else is no answer.
+        if (e.status === 128)
+            return { kind: 'none' };
+        return { kind: 'invalid', error: 'git could not read .maestro/guard.json' };
     }
     let raw;
     try {
@@ -89,6 +98,11 @@ function remoteBase(repo, remote, branches) {
     }
     return undefined;
 }
+/** Every remote's base, for a push whose own remote cannot be read. */
+function remoteHeads(repo, branches) {
+    const remotes = gitOut(repo, ['remote'])?.split('\n').filter(Boolean) ?? [];
+    return remotes.map((remote) => remoteBase(repo, remote, branches)).filter((c) => c !== undefined);
+}
 /**
  * Check every `git push` in the command for a verification receipt on the
  * pushed commit's tree. Returns at most one verdict for the rule.
@@ -101,8 +115,26 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
     };
     for (let i = 0; i < segs.length; i++) {
         const seg = segs[i];
-        if (!isPushSegment(seg))
+        const plain = isPushSegment(seg);
+        if (!plain && !isWrappedPush(seg))
             continue;
+        const dir = dirs[i];
+        if (dir === undefined)
+            continue;
+        const root = gitOut(dir, ['rev-parse', '--show-toplevel']);
+        if (!root)
+            continue;
+        const required = () => workingCopyHasVerify(root)
+            || ['HEAD', ...remoteHeads(root, branches)].some((ref) => readGuardAt(root, ref).kind !== 'none');
+        if (!plain) {
+            if (required()) {
+                offer({
+                    ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
+                    message: 'the push is wrapped in another command; run git push on its own',
+                });
+            }
+            continue;
+        }
         // Any git command before the push in the same line that is not read-only
         // changes the state the hook would otherwise inspect fit for.
         if (segs.slice(0, i).some((prior) => {
@@ -110,20 +142,13 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
                 return false;
             return prior.subcommand === undefined || !ALLOWED_BEFORE_PUSH.has(prior.subcommand);
         })) {
-            offer({
-                ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
-                message: 'the command changes git state before the push; run them as separate commands',
-            });
+            if (required())
+                offer({
+                    ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
+                    message: 'the command changes git state before the push; run them as separate commands',
+                });
             continue;
         }
-        const dir = dirs[i];
-        if (dir === undefined)
-            continue;
-        const rootRaw = gitOut(dir, ['rev-parse', '--show-toplevel']);
-        if (!rootRaw)
-            continue;
-        const root = rootRaw;
-        const ok = (v) => offer(v);
         const deleteFlag = seg.flags.includes('--delete') || seg.flags.includes('-d');
         const refspecs = seg.refspecs;
         const remoteOpt = refspecs[0];
@@ -131,10 +156,11 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
         const unreadable = seg.flags.includes('--all') || seg.flags.includes('--mirror') || seg.flags.includes('--tags')
             || refspecs.some((r) => /[$`]/.test(r));
         if (unreadable) {
-            ok({
-                ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
-                message: 'push target cannot be read; use an explicit refspec',
-            });
+            if (required())
+                offer({
+                    ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
+                    message: 'push target cannot be read; use an explicit refspec',
+                });
             continue;
         }
         const nonDeletion = explicit.filter((r) => !deleteFlag && sourceOf(r) !== '');
@@ -145,15 +171,15 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
         const remote = remoteOpt && remoteOpt !== ''
             ? remoteOpt
             : (gitOut(root, ['config', '--get', `branch.${branch}.remote`]) || 'origin');
-        const hasVerifyWork = workingCopyHasVerify(root);
         if (explicit.length === 0) {
             const pushDefault = gitOut(root, ['config', '--get', 'push.default']);
             const remotePush = gitOut(root, ['config', '--get-all', `remote.${remote}.push`]);
             if (pushDefault === 'matching' || (remotePush !== undefined && remotePush !== '')) {
-                ok({
-                    ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
-                    message: 'push without an explicit refspec while push.default or remote.<name>.push is set; use an explicit refspec',
-                });
+                if (required())
+                    offer({
+                        ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
+                        message: 'push without an explicit refspec while push.default or remote.<name>.push is set; use an explicit refspec',
+                    });
                 continue;
             }
         }
@@ -169,8 +195,8 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
             commits.push(commit);
         }
         if (unreadableSource) {
-            if (hasVerifyWork) {
-                ok({
+            if (required()) {
+                offer({
                     ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
                     message: `push target cannot be read; use an explicit refspec (run: cd ${root} && ${verifyBin()} verify)`,
                 });
@@ -196,16 +222,7 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
                 if (baseSteps !== undefined && !sameSteps(pushedSteps, baseSteps))
                     askChanged = true;
                 const tree = gitOut(root, ['rev-parse', '--verify', '--quiet', `${commit}^{tree}`]);
-                if (!tree) {
-                    if (hasVerifyWork || baseSteps !== undefined) {
-                        denied ??= {
-                            ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
-                            message: `git could not read the pushed tree; run: cd ${root} && ${verifyBin()} verify`,
-                        };
-                    }
-                    continue;
-                }
-                if (!readReceipt(root, tree, pushedSteps)) {
+                if (!tree || !readReceipt(root, tree, pushedSteps)) {
                     denied ??= {
                         ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
                         message: `run: cd ${root} && ${verifyBin()} verify`,
@@ -218,9 +235,9 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
             }
         }
         if (denied)
-            ok(denied);
+            offer(denied);
         else if (askChanged) {
-            ok({
+            offer({
                 ruleId: 'push-unverified', tier: 'ask', target: seg.raw,
                 message: 'verify steps changed or removed compared with the remote base; ask the owner',
             });

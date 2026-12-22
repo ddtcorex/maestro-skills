@@ -53,8 +53,6 @@ export function branchOf(dir: string): string | undefined {
 
 const TIER_RANK: Record<Tier, number> = { allow: 0, log: 1, ask: 2, deny: 3 }
 
-
-
 /** The one evaluation every adapter calls: classify every rule, resolve each level, strictest wins. */
 export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}): Promise<Evaluation> {
   const env = opts.env ?? process.env
@@ -92,15 +90,15 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
     const segs = unwrapSegments(parseCommand(command))
     verdicts.push(...checkPushes(segs, segmentDirs(segs, cwd), cfg.branches))
   }
-  const seen = new Set<string>()
-  const findings: Finding[] = []
+  // One finding per rule: its strictest match in the command.
+  const byRule = new Map<string, Finding>()
   for (const verdict of verdicts) {
-    if (seen.has(verdict.ruleId)) continue
-    seen.add(verdict.ruleId)
     const { tier } = decide(verdict, cfg.rules)
     if (tier === 'allow') continue
-    findings.push({ ...verdict, level: tier })
+    const known = byRule.get(verdict.ruleId)
+    if (known === undefined || TIER_RANK[tier] > TIER_RANK[known.level]) byRule.set(verdict.ruleId, { ...verdict, level: tier })
   }
+  const findings = [...byRule.values()]
   let level: Tier = 'allow'
   for (const f of findings) {
     if (TIER_RANK[f.level] > TIER_RANK[level]) level = f.level

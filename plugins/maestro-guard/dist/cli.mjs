@@ -88,11 +88,11 @@ export async function runCli(args, opts = {}) {
                 return { code: 2, stdout: '', stderr: `maestro-guard verify --status: ${status.error}\n` };
             }
             const ok = status.receipt !== undefined;
-            return { code: 0, stdout: ok ? `pass ${status.tree}\n` : `no pass for ${status.tree}\n`, stderr: '' };
+            return { code: ok ? 0 : 1, stdout: ok ? `pass ${status.tree}\n` : `no pass for ${status.tree}\n`, stderr: '' };
         }
         const lines = [];
-        const code = await runVerify(resolve(cwd), { env, print: (line) => lines.push(line) });
-        return { code, stdout: lines.join('\n') + '\n', stderr: '' };
+        const code = await runVerify(resolve(cwd), { env, print: opts.print ?? ((line) => lines.push(line)) });
+        return { code, stdout: lines.map((line) => line + '\n').join(''), stderr: '' };
     }
     if (command === 'blacklist') {
         const configArg = flagValue(rest, '--config');
@@ -183,8 +183,9 @@ const isMain = (() => {
         return false;
     }
 })();
-if (isMain) {
-    runCli(process.argv.slice(2), { cwd: process.cwd(), env: process.env })
+/** Run the command line in this process. */
+export function main() {
+    return runCli(process.argv.slice(2), { cwd: process.cwd(), env: process.env, print: (line) => process.stdout.write(line + '\n') })
         .then(({ code, stdout, stderr }) => {
         if (stdout)
             process.stdout.write(stdout);
@@ -197,3 +198,5 @@ if (isMain) {
         process.exitCode = 1;
     });
 }
+if (isMain)
+    void main();
