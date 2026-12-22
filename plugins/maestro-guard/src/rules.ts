@@ -326,13 +326,14 @@ function isImplicitRefspec(refspec: string): boolean {
  * checked out on. A branch that cannot be resolved is fail-closed: `cd "$D" &&
  * git push origin HEAD` must ask because the branch cannot be proven safe.
  */
-function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?: string): Verdict | undefined {
+function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?: string): Verdict[] {
   const branches = ctx.settings.protectedBranches
+  const out: Verdict[] = []
   if (namesProtectedBranch(seg, branches)) {
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command }
+    out.push({ ruleId: 'git.push.protected', tier: 'ask', target: command })
   }
   if (seg.refspecs.some(isTagRefspec)) {
-    return { ruleId: 'git.tag.release', tier: 'ask', target: command }
+    out.push({ ruleId: 'git.tag.release', tier: 'ask', target: command })
   }
   // Flag targets, checked before the refspec reading: `--all`/`--mirror` push
   // every local branch — including a protected one — and `--mirror` can also
@@ -340,29 +341,29 @@ function classifyPush(seg: Segment, command: string, ctx: ClassifyContext, cwd?:
   // None of them carries a refspec, so the flag itself is the target and the
   // branch fallback must never see them.
   if (seg.flags.includes('--all') || seg.flags.includes('--mirror')) {
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command }
+    out.push({ ruleId: 'git.push.protected', tier: 'ask', target: command })
   }
   if (seg.flags.includes('--tags')) {
-    return { ruleId: 'git.tag.release', tier: 'ask', target: command }
+    out.push({ ruleId: 'git.tag.release', tier: 'ask', target: command })
   }
   if (isForcePush(seg)) {
-    return { ruleId: 'git.push.force', tier: 'ask', target: command }
+    out.push({ ruleId: 'git.push.force', tier: 'ask', target: command })
   }
+  if (out.length > 0) return out
   const explicit = seg.refspecs.slice(1).filter((r) => !isImplicitRefspec(r))
-  if (explicit.length > 0) return undefined
+  if (explicit.length > 0) return out
   // The repo the push actually runs in: `cd <dir>` / `git -C <dir>` when the
   // command names one, the session cwd otherwise — never an empty-dir sentinel.
   const repo = getCommandWorkingDir(command, cwd)
   const branch = repo === undefined ? undefined : ctx.branchOf?.(repo)
   if (branch !== undefined && branches.some((b) => b.toLowerCase() === branch.toLowerCase())) {
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command, repo, branch }
-  }
-  if (branch === undefined) {
+    out.push({ ruleId: 'git.push.protected', tier: 'ask', target: command, repo, branch })
+  } else if (branch === undefined) {
     // A repo that names a working directory the guard cannot read, or a branch
     // `branchOf` cannot resolve, must not be treated as safe: ask.
-    return { ruleId: 'git.push.protected', tier: 'ask', target: command, repo }
+    out.push({ ruleId: 'git.push.protected', tier: 'ask', target: command, repo })
   }
-  return undefined
+  return out
 }
 
 /** `gh pr merge` — parsed, not matched against the raw text. */
@@ -792,11 +793,12 @@ function isAccess(seg: Segment, protectedPaths: string[]): boolean {
  * targeting a guard path), never to a bare mention. A read of the journal must
  * fall through, because the guard's own deny text says "see the guard journal".
  */
-export function classify(ctx: ClassifyContext): Verdict {
+export function classifyAll(ctx: ClassifyContext): Verdict[] {
   const { tool, args, cwd, settings } = ctx
   const command = extractCommandText(args)
   const path = extractPathField(args)
   const target = command ?? path ?? tool
+  const out: Verdict[] = []
   const guardSpellings = guardPathMatchers(settings.guardPaths)
   const touchesGuardConfig = (text: string) => guardSpellings.some((p) => text.includes(p))
   // Parsed once and shared: the tamper check and the rule loop judge the same
@@ -822,22 +824,22 @@ export function classify(ctx: ClassifyContext): Verdict {
 
   // guard.tamper — highest priority, never approvable, scoped to EDITS (above).
   if (WRITE_FILE_TOOLS.has(tool) && path && touchesGuardConfig(path)) {
-    return { ruleId: 'guard.tamper', tier: 'deny', target, detail: { reason: 'guard configuration write' } }
+    out.push({ ruleId: 'guard.tamper', tier: 'deny', target, detail: { reason: 'guard configuration write' } })
   }
   if (segs.some((seg, i) => mutatesGuardPath(seg, namesGuardPath, pipedFromGuardPath(i)))) {
-    return { ruleId: 'guard.tamper', tier: 'deny', target, detail: { reason: 'guard configuration access' } }
+    out.push({ ruleId: 'guard.tamper', tier: 'deny', target, detail: { reason: 'guard configuration access' } })
   }
 
   if (FILE_TOOLS.has(tool)) {
     if (path && isBlockedPath(path, settings.protectedPaths)) {
-      return { ruleId: 'secret.access', tier: 'ask', target: path }
+      out.push({ ruleId: 'secret.access', tier: 'ask', target: path })
     }
     if (WRITE_FILE_TOOLS.has(tool) && path && cwd && settings.workingDirContainment?.enabled !== false
       && isOutsideCwd(path, cwd) && !isExemptWritePath(path, cwd, settings.workingDirContainment)) {
-      return { ruleId: 'fs.write.outside', tier: 'ask', target: path }
+      out.push({ ruleId: 'fs.write.outside', tier: 'ask', target: path })
     }
     // Tool content is never scanned — an analysis/write call is not an access.
-    return ALLOW(target)
+    return out
   }
 
   if (command) {
@@ -845,12 +847,9 @@ export function classify(ctx: ClassifyContext): Verdict {
     // regex over the raw text: the parser sees past value-taking global options
     // (`git -C <dir> push …`, `npm -w <name> publish`) and wrappers
     // (`bash -c …`), which is where the raw matchers lost them.
-    // secret.access is checked over every segment BEFORE the rule loop, so an
-    // access verdict keeps outranking an ordinary rule match on the same
-    // command (its historical precedence).
     for (const seg of segs) {
       if (isAccess(seg, settings.protectedPaths)) {
-        return { ruleId: 'secret.access', tier: 'ask', target: command }
+        out.push({ ruleId: 'secret.access', tier: 'ask', target: command })
       }
     }
     for (let i = 0; i < segs.length; i++) {
@@ -859,31 +858,38 @@ export function classify(ctx: ClassifyContext): Verdict {
       // asked about whenever its own raw text names a verb the rules resolve.
       if (seg.ambiguous) {
         const escalated = ambiguousVerdict(seg, command)
-        if (escalated) return escalated
+        if (escalated) {
+          out.push(escalated)
+          continue
+        }
       }
       if (isRemoteExecPair(segs, i)) {
-        return { ruleId: 'net.exec.remote', tier: 'ask', target: command }
+        out.push({ ruleId: 'net.exec.remote', tier: 'ask', target: command })
       }
       if (isGhPrMerge(seg)) {
-        return { ruleId: 'git.merge.protected', tier: 'journal', target: command }
+        out.push({ ruleId: 'git.merge.protected', tier: 'journal', target: command })
       }
       if (namesGhStatement(seg, RAW_GH_RELEASE)) {
-        return { ruleId: 'gh.release.create', tier: 'ask', target: command }
+        out.push({ ruleId: 'gh.release.create', tier: 'ask', target: command })
       }
       if (deletesProtectedBranchProtection(seg, settings.protectedBranches)) {
-        return { ruleId: 'gh.protection.delete', tier: 'ask', target: command }
+        out.push({ ruleId: 'gh.protection.delete', tier: 'ask', target: command })
       }
       if (baseName(seg.verb) === 'git' && isPushSegment(seg)) {
-        const push = classifyPush(seg, command, ctx, cwd)
-        if (push) return push
+        const pushes = classifyPush(seg, command, ctx, cwd)
+        out.push(...pushes)
         // An ambiguous segment cannot be proven to push a safe refspec, so it
         // is answered like an unprovable branch: ask, never allow.
-        if (seg.ambiguous) return { ruleId: 'git.push.protected', tier: 'ask', target: command }
+        if (seg.ambiguous && pushes.length === 0) out.push({ ruleId: 'git.push.protected', tier: 'ask', target: command })
       }
       const publish = classifyPublish(seg, command)
-      if (publish) return publish
+      if (publish) out.push(publish)
     }
   }
 
-  return ALLOW(target)
+  return out
+}
+
+export function classify(ctx: ClassifyContext): Verdict {
+  return classifyAll(ctx)[0] ?? ALLOW(extractCommandText(ctx.args) ?? extractPathField(ctx.args) ?? ctx.tool)
 }

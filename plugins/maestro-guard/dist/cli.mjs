@@ -1,14 +1,11 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGuardConfig, userConfigPath } from './config.mjs';
-import { classify } from './rules.mjs';
-import { decide, renderReason } from './decide.mjs';
-import { redact } from './redact.mjs';
+import { evaluateCall } from './evaluate.mjs';
 import { cleanPatterns, parsePatternsMarkdown, scanBlacklist, suggestFromHistory } from './blacklist.mjs';
 import { TIERS } from './tiers.mjs';
 function isPlainObject(v) {
@@ -22,16 +19,6 @@ function flagValue(args, name) {
             return args[i].slice(name.length + 1);
     }
     return undefined;
-}
-function branchOf(dir) {
-    if (!dir)
-        return undefined;
-    try {
-        return execFileSync('git', ['branch', '--show-current'], { cwd: dir, timeout: 800, encoding: 'utf-8' }).trim() || undefined;
-    }
-    catch {
-        return undefined;
-    }
 }
 async function readStdin() {
     const chunks = [];
@@ -154,26 +141,13 @@ export async function runCli(args, opts = {}) {
             return { code: 1, stdout: '', stderr: 'maestro-guard check: input must be a JSON object with a string tool\n' };
         }
         const callCwd = typeof call.cwd === 'string' ? call.cwd : cwd;
-        const res = await loadGuardConfig({ cwd: callCwd, env });
-        const cfg = res.config;
-        const verdict = classify({
-            tool: call.tool,
-            args: call.args ?? {},
-            cwd: callCwd,
-            settings: {
-                protectedBranches: cfg.protectedBranches,
-                protectedPaths: cfg.protectedPaths,
-                guardPaths: cfg.guardPaths,
-                workingDirContainment: cfg.workingDirContainment,
-            },
-            branchOf,
-        });
-        const { tier } = decide(verdict, cfg.rules);
+        const evaluation = await evaluateCall({ tool: call.tool, args: call.args ?? {}, cwd: callCwd }, { env });
+        const first = evaluation.top[0];
         const output = {
-            tier,
-            ruleId: verdict.ruleId,
-            reason: renderReason(verdict, redact),
-            target: verdict.target,
+            tier: evaluation.level,
+            ruleId: first?.ruleId ?? '',
+            reason: evaluation.reason,
+            target: first?.target ?? '',
         };
         return { code: 0, stdout: JSON.stringify(output) + '\n', stderr: '' };
     }

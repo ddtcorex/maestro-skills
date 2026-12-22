@@ -62,4 +62,5 @@ export interface ClassifyContext {
  * targeting a guard path), never to a bare mention. A read of the journal must
  * fall through, because the guard's own deny text says "see the guard journal".
  */
+export declare function classifyAll(ctx: ClassifyContext): Verdict[];
 export declare function classify(ctx: ClassifyContext): Verdict;

@@ -1,6 +1,8 @@
-export { classify, RULE_IDS, DEFAULT_TIERS } from './rules.mjs';
+export { classify, classifyAll, RULE_IDS, DEFAULT_TIERS } from './rules.mjs';
 export type { Verdict, ClassifyContext } from './rules.mjs';
 export { decide, renderReason } from './decide.mjs';
+export { branchOf, evaluateCall } from './evaluate.mjs';
+export type { Evaluation, EvaluateOptions, Finding, GuardCall } from './evaluate.mjs';
 export { redact } from './redact.mjs';
 export { Journal, journalDir, journalLockPath, journalPath } from './journal.mjs';
 export type { JournalConfig, JournalEntry, JournalOptions } from './journal.mjs';
