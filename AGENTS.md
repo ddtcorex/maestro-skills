@@ -25,13 +25,10 @@ three loop skills (`maestro-verify-loop`, `maestro-project-verifier`, `maestro-s
 optional: follow the phases by hand or with any process-skill library, because
 the phases, not the tooling, are what this repository requires.
 
-Specs and plans: active work lives at the meta root, in
-`maestro-harness/docs/specs/` and `maestro-harness/docs/plans/`, named
-`YYYY-MM-DD-maestro-skills-<name>.md`. Plans are transient and deleted once the
-batch ships. Once shipped, this repo commits the design record under
-`docs/specs/`, as the meta-root `AGENTS.md` states, and a plan joins it only
-when it is worth keeping. Never commit in-progress work there. Describe durable
-outcomes in the PR description as well.
+Design records: once shipped, this repo commits the design record under
+`docs/specs/`, named `YYYY-MM-DD-maestro-skills-<name>.md`; there is no
+committed `docs/plans/`. Never commit in-progress work in `docs/specs/`.
+Describe durable outcomes in the PR description as well.
 
 ## Git workflow
 
