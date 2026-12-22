@@ -73,10 +73,14 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
   }
   const cfg = config
   const classifyFn = opts.classifyAllFn ?? classifyAll
+  const command = extractCommandText(call.args)
+  const segs = command === undefined ? [] : unwrapSegments(parseCommand(command))
+  const dirs = segmentDirs(segs, cwd)
   const verdicts = classifyFn({
     tool: call.tool,
     args: call.args,
     cwd: call.cwd,
+    dirs,
     settings: {
       branches: cfg.branches,
       secrets: cfg.secrets,
@@ -85,11 +89,7 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
     },
     branchOf: opts.branchOfFn ?? branchOf,
   })
-  const command = extractCommandText(call.args)
-  if (command !== undefined) {
-    const segs = unwrapSegments(parseCommand(command))
-    verdicts.push(...checkPushes(segs, segmentDirs(segs, cwd), cfg.branches))
-  }
+  verdicts.push(...checkPushes(segs, dirs, cfg.branches))
   // One finding per rule: its strictest match in the command.
   const byRule = new Map<string, Finding>()
   for (const verdict of verdicts) {

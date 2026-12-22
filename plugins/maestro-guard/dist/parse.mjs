@@ -613,6 +613,66 @@ function buildSegment(source, toks, exhausted) {
         segment.heredoc = bodies.join('\n');
     return segment;
 }
+/** A value with no expansion, whitespace, quote or glob: it stays one word wherever it is used. */
+const LITERAL_VALUE = /^[\w./:@%+=,~-]+$/;
+/** First words after which a variable may hold something this parser cannot see. */
+const REASSIGNING_VERBS = new Set(['eval', 'source', '.']);
+/**
+ * Put the value of a variable the command itself sets to a literal into its later
+ * uses: `R=/path; git -C "$R" push` names its repository as plainly as
+ * `git -C /path push`.
+ *
+ * Guessing wrong would name the wrong repository, so the value is used only when
+ * it is certain: an assignment that is a command of its own at the top level, runs
+ * unconditionally, and is the only place the command names that variable without
+ * a `$`. Anything else stays expandable, which the rules answer with a prompt.
+ */
+function inlineLiterals(source, toks) {
+    const words = toks.filter((t) => t.kind === 'word').map((t) => t.text);
+    if (!words.some((w) => ASSIGNMENT.test(w)))
+        return toks;
+    const values = new Map();
+    const isCommandStart = (i) => i === 0 || toks[i - 1].kind === 'sep';
+    if (toks.some((t, i) => t.kind === 'word' && isCommandStart(i) && REASSIGNING_VERBS.has(t.text)))
+        return toks;
+    const named = (name) => words.filter((w) => w === name || w.startsWith(`${name}=`) || w.startsWith(`${name}+=`)).length;
+    let compound = false;
+    let conditional = false;
+    return toks.map((tok, i) => {
+        if (tok.kind === 'sep') {
+            // `a &&` may be followed by newlines before the command it guards.
+            if (tok.text === ';')
+                conditional = false;
+            else if (tok.text !== '\n')
+                conditional = true;
+            else if (i > 0 && toks[i - 1].kind !== 'sep')
+                conditional = false;
+            return tok;
+        }
+        let out = tok;
+        const written = source.slice(tok.start, tok.end);
+        if (tok.expandable && !/['\\]/.test(written)) {
+            const text = tok.text.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (use, braced, bare) => values.get(braced ?? bare) ?? use);
+            out = { ...tok, text, expandable: /[$`]/.test(text) };
+        }
+        if (tok.kind !== 'word' || !isCommandStart(i))
+            return out;
+        if (SHELL_KEYWORDS.has(tok.text) || /[(){}]/.test(tok.text))
+            compound = true;
+        const next = toks[i + 1];
+        if (compound || conditional || !ASSIGNMENT.test(out.text) || out.expandable)
+            return out;
+        if (next !== undefined && (next.kind !== 'sep' || next.text === '|' || next.text === '&'))
+            return out;
+        const cut = out.text.indexOf('=');
+        const name = out.text.slice(0, cut);
+        const value = out.text.slice(cut + 1);
+        const quotedTilde = value.startsWith('~') && /["']/.test(written);
+        if (LITERAL_VALUE.test(value) && !quotedTilde && named(name) === 1)
+            values.set(name, value);
+        return out;
+    });
+}
 /**
  * Parse a shell command into its segments. `depth` is the shell-wrapper nesting
  * level: once it reaches `MAX_WRAP_DEPTH` the segments are marked ambiguous
@@ -634,7 +694,7 @@ export function parseCommand(command, depth = 0) {
             segments.push(buildSegment(command, group, exhausted));
         group = [];
     };
-    for (const t of tokenize(command)) {
+    for (const t of inlineLiterals(command, tokenize(command))) {
         if (t.kind === 'sep') {
             if (group.length > 0) {
                 group.push(t);

@@ -31,6 +31,8 @@ export interface ClassifyContext {
     tool: string;
     args: unknown;
     cwd?: string;
+    /** Working directory of each parsed segment (`segmentDirs`); read from the command text when absent. */
+    dirs?: Array<string | undefined>;
     settings: RuleSettings;
     branchOf?: (dir: string) => string | undefined;
 }
