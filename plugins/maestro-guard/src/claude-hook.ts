@@ -99,7 +99,7 @@ export async function runClaudeHook(raw: string, opts: ClaudeHookOptions = {}): 
       },
     )
     if (evaluation.level === 'allow') return ''
-    const journal = new Journal({ dir: journalDir(env), journal: { enabled: evaluation.config.journalDays > 0, retainDays: evaluation.config.journalDays } })
+    const journal = new Journal({ dir: journalDir(env), journal: { journalDays: evaluation.config.journalDays } })
     const session = typeof p.session_id === 'string' ? p.session_id : undefined
     for (const f of evaluation.findings) {
       await journal.append({

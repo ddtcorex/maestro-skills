@@ -5,8 +5,7 @@ import { TIERS } from './tiers.mjs';
 import { redact } from './redact.mjs';
 /** The rule id of the periodic aggregate line (see `flushCounters`). */
 export const COUNTERS_RULE = 'counters';
-const DEFAULT_RETAIN_FILES = 14;
-const DEFAULT_RETAIN_DAYS = 30;
+const DEFAULT_JOURNAL_DAYS = 30;
 const DEFAULT_READ_LIMIT = 200;
 const DAY_MS = 86_400_000;
 const LOCK_TIMEOUT_MS = 5000;
@@ -137,16 +136,14 @@ export class Journal {
     /** Boot-time gates derived from {@link JournalOptions}. */
     writesEnabled;
     countersEnabled;
-    rotationEnabled;
     constructor(options = {}) {
         this.dir = options.dir ?? journalDir();
         this.livePath = join(this.dir, 'journal.jsonl');
         this.lockPath = join(this.dir, 'journal.lock');
         this.now = options.now ?? Date.now;
         this.opts = options.journal ?? {};
-        this.writesEnabled = this.opts.enabled !== false;
-        this.countersEnabled = options.counters === true && this.opts.allowCounters !== false;
-        this.rotationEnabled = options.rotate === true;
+        this.writesEnabled = (this.opts.journalDays ?? DEFAULT_JOURNAL_DAYS) > 0;
+        this.countersEnabled = options.counters === true && this.writesEnabled;
     }
     /** The journal file this instance reads and appends. */
     get path() {
@@ -164,6 +161,8 @@ export class Journal {
         if (!this.writesEnabled)
             return;
         try {
+            // Every surface rolls a live journal last written on an earlier UTC day.
+            await this.rotateIfStale();
             // Serialization is inside the try too: an unserializable field (BigInt, a
             // circular reference) or a throwing clock must not break the never-throw
             // guarantee any more than a filesystem failure may.
@@ -277,20 +276,15 @@ export class Journal {
         return entries;
     }
     /**
-     * Roll `journal.jsonl` into a dated archive, then enforce retention and
-     * return the REMOVED archive paths (the new archive is not a removal).
-     * Retention keeps an archive that is inside the file window OR inside the day
-     * window — i.e. the newer of the two — so a quiet month never prunes a busy
-     * fortnight. Never throws. An instance constructed without `rotate: true`
-     * never renames anything.
+     * Roll `journal.jsonl` into a dated archive, then delete archives older than
+     * `journalDays` and return the REMOVED archive paths (the new archive is not
+     * a removal). Never throws.
      *
      * Overlapping calls are serialized (see {@link enqueueRotation}) and the
-     * archive a call just created is never a retention candidate: with both
-     * windows empty the call would otherwise unlink the entire rolled history it
-     * had just renamed into place.
+     * archive a call just created is never a retention candidate.
      */
     async rotate(opts = {}) {
-        if (!this.rotationEnabled)
+        if (!this.writesEnabled)
             return [];
         return enqueueRotation(() => this.rotateOnce(opts));
     }
@@ -324,15 +318,11 @@ export class Journal {
                         console.error('[dsh-maestro-guard] journal archive chmod failed:', e?.message);
                     }
                 }
-                const retainFiles = opts.retainFiles ?? this.opts.retainFiles ?? DEFAULT_RETAIN_FILES;
-                const retainDays = opts.retainDays ?? this.opts.retainDays ?? DEFAULT_RETAIN_DAYS;
-                const dayCutoff = this.now() - retainDays * DAY_MS;
+                const journalDays = opts.journalDays ?? this.opts.journalDays ?? DEFAULT_JOURNAL_DAYS;
+                const dayCutoff = this.now() - journalDays * DAY_MS;
                 const archives = (await readdir(this.dir)).map(parseArchive).filter((a) => a !== undefined).sort(byAge);
-                for (let i = 0; i < archives.length; i++) {
-                    const archive = archives[i];
-                    const inFileWindow = i >= archives.length - retainFiles;
-                    const inDayWindow = Date.parse(`${archive.date}T00:00:00.000Z`) >= dayCutoff;
-                    if (inFileWindow || inDayWindow)
+                for (const archive of archives) {
+                    if (Date.parse(`${archive.date}T00:00:00.000Z`) >= dayCutoff)
                         continue;
                     const p = join(this.dir, archive.name);
                     // The archive THIS call created holds the whole rolled history.
@@ -391,7 +381,7 @@ export class Journal {
      * contents.
      */
     async rotateIfStale() {
-        if (!this.writesEnabled || !this.rotationEnabled)
+        if (!this.writesEnabled)
             return [];
         let mtimeMs;
         try {
@@ -407,13 +397,13 @@ export class Journal {
     }
     /**
      * Rotate once per `intervalMs` (default: one day) and return the disposer that
-     * stops it. This is what makes `retainFiles`/`retainDays` take effect on a
+     * stops it. This is what makes `journalDays` take effect on a
      * long-running host, not just at boot. The timer is unref'd so a pending roll
      * never keeps the host process alive, and a disabled journal or a
      * `rotate: false` instance starts no timer at all.
      */
     startDailyRotation(intervalMs = DAY_MS) {
-        if (!this.writesEnabled || !this.rotationEnabled)
+        if (!this.writesEnabled)
             return () => { };
         const timer = setInterval(() => {
             void this.rotate();

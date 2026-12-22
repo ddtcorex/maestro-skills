@@ -82,73 +82,10 @@ describe('maestro-guard check', () => {
 })
 
 describe('maestro-guard migrate', () => {
-  const storeDoc = {
-    version: 1,
-    domains: {
-      guard: {
-        rules: { 'merge': null, 'write-outside': 'allow', 'read-secret': 'allow' },
-        protectedBranches: ['master', 'main', 'develop', 'staging', 'preprod'],
-        journal: { enabled: true, retainDays: 7, retainFiles: 3, allowCounters: false },
-        workingDirContainment: { enabled: true, spillReads: false },
-        cwdContainment: { enabled: false },
-      },
-      guardBlacklist: {
-        patterns: ['example-word', 'second-example'],
-        placeholders: { 'example-word': 'PLACEHOLDER' },
-      },
-    },
-  }
-
-  it('migrates a fixture store preserving branches, tier overrides and blacklist patterns', async () => {
+  it('prints the usage and exits 1', async () => {
     const dir = await tempDir()
-    const from = join(dir, 'settings.json')
-    const out = join(dir, 'guard.json')
-    await writeFile(from, JSON.stringify(storeDoc))
-    const res = await runCli(['migrate', '--from', from], {
-      cwd: dir,
-      env: { MAESTRO_GUARD_USER_CONFIG: out, MAESTRO_GUARD_STATE_DIR: join(dir, 'state') },
-    })
-    expect(res.code).toBe(0)
-    const migrated = JSON.parse(await readFile(out, 'utf8'))
-    expect(migrated.protectedBranches).toEqual(['master', 'main', 'develop', 'staging', 'preprod'])
-    expect(migrated.rules).toEqual({ 'write-outside': 'allow', 'read-secret': 'allow' })
-    expect(migrated.cwdContainment).toBeUndefined()
-    expect(migrated.workingDirContainment).toEqual({ enabled: true, spillReads: false })
-    expect(migrated.journal).toEqual({ enabled: true, retainDays: 7, retainFiles: 3, allowCounters: false })
-    expect(migrated.blacklist).toEqual({
-      patterns: ['example-word', 'second-example'],
-      placeholders: { 'example-word': 'PLACEHOLDER' },
-    })
-  })
-
-  it('reads the store from DSH_HOME by default', async () => {
-    const dir = await tempDir()
-    const dshHome = join(dir, 'dsh')
-    await mkdir(join(dshHome, 'dsh-maestro-config'), { recursive: true })
-    await writeFile(join(dshHome, 'dsh-maestro-config', 'settings.json'), JSON.stringify(storeDoc))
-    const out = join(dir, 'guard.json')
-    const res = await runCli(['migrate'], {
-      cwd: dir,
-      env: { DSH_HOME: dshHome, MAESTRO_GUARD_USER_CONFIG: out, MAESTRO_GUARD_STATE_DIR: join(dir, 'state') },
-    })
-    expect(res.code).toBe(0)
-    expect(JSON.parse(await readFile(out, 'utf8')).protectedBranches).toContain('preprod')
-  })
-
-  it('refuses to overwrite an existing user file without --force', async () => {
-    const dir = await tempDir()
-    const from = join(dir, 'settings.json')
-    const out = join(dir, 'guard.json')
-    await writeFile(from, JSON.stringify(storeDoc))
-    await writeFile(out, JSON.stringify({ sentinel: true }))
-    const env = { MAESTRO_GUARD_USER_CONFIG: out, MAESTRO_GUARD_STATE_DIR: join(dir, 'state') }
-    const refused = await runCli(['migrate', '--from', from], { cwd: dir, env })
-    expect(refused.code).not.toBe(0)
-    expect(refused.stderr).toMatch(/exists|force/i)
-    expect(JSON.parse(await readFile(out, 'utf8'))).toEqual({ sentinel: true })
-    const forced = await runCli(['migrate', '--from', from, '--force'], { cwd: dir, env })
-    expect(forced.code).toBe(0)
-    expect(JSON.parse(await readFile(out, 'utf8')).protectedBranches).toContain('preprod')
-    expect(existsSync(out)).toBe(true)
+    const res = await runCli(['migrate'], { cwd: dir, env: { MAESTRO_GUARD_USER_CONFIG: join(dir, 'guard.json') } })
+    expect(res.code).toBe(1)
+    expect(res.stderr).toContain('usage')
   })
 })

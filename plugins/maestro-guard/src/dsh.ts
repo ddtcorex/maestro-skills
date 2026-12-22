@@ -3,7 +3,6 @@ import { Journal, type AskOutcome } from './journal.js'
 import { redact } from './redact.js'
 import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, type GuardConfig, type GuardResolution } from './config.js'
 import { branchOf, evaluateCall, type Finding } from './evaluate.js'
-import { apply as applyFullScan } from './full-scan-tool.js'
 import { applyStatusTools } from './status-tool.js'
 import type { GuardToolExecution, GuardPreToolDecision } from './augment.js'
 import { makePreExecuteGuard } from './self-kill-guard.js'
@@ -181,7 +180,7 @@ export default {
     // here — unlike the per-call rule config, a settings change needs a host
     // restart.
     const bootConfig = (await loadGuardConfig({ surface: DSH_SURFACE }).catch(() => ({ config: DEFAULT_CONFIG }))).config
-    const journal = new Journal({ journal: { enabled: bootConfig.journalDays > 0, retainDays: bootConfig.journalDays }, rotate: true, counters: true })
+    const journal = new Journal({ journal: { journalDays: bootConfig.journalDays }, counters: true })
     const requestApproval = async (req: { agent?: unknown; toolName: string; callId?: string; reason: string; signal?: AbortSignal }): Promise<ApprovalResult> => {
       const approval = ctx.get('approval') as NativeApproval | undefined
       if (!approval || req.agent === undefined) return { outcome: 'unavailable' }
@@ -221,7 +220,6 @@ export default {
       const stop = journal.startDailyRotation()
       return () => stop()
     }, 'guard-journal-rotation')
-    applyFullScan(ctx, {})
     // Read-only introspection of the journal the handler above writes: the
     // recent decisions plus the aggregate counters. Registered after the flush
     // wiring, each registration its own reversible effect (see the module).

@@ -1,7 +1,6 @@
 import { Journal } from './journal.mjs';
 import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig } from './config.mjs';
 import { branchOf, evaluateCall } from './evaluate.mjs';
-import { apply as applyFullScan } from './full-scan-tool.mjs';
 import { applyStatusTools } from './status-tool.mjs';
 import { makePreExecuteGuard } from './self-kill-guard.mjs';
 /** DSH row id and channel declared by the profile patch. */
@@ -146,7 +145,7 @@ export default {
         // here — unlike the per-call rule config, a settings change needs a host
         // restart.
         const bootConfig = (await loadGuardConfig({ surface: DSH_SURFACE }).catch(() => ({ config: DEFAULT_CONFIG }))).config;
-        const journal = new Journal({ journal: { enabled: bootConfig.journalDays > 0, retainDays: bootConfig.journalDays }, rotate: true, counters: true });
+        const journal = new Journal({ journal: { journalDays: bootConfig.journalDays }, counters: true });
         const requestApproval = async (req) => {
             const approval = ctx.get('approval');
             if (!approval || req.agent === undefined)
@@ -186,7 +185,6 @@ export default {
             const stop = journal.startDailyRotation();
             return () => stop();
         }, 'guard-journal-rotation');
-        applyFullScan(ctx, {});
         // Read-only introspection of the journal the handler above writes: the
         // recent decisions plus the aggregate counters. Registered after the flush
         // wiring, each registration its own reversible effect (see the module).

@@ -19,5 +19,5 @@ export {
   userConfigPath,
 } from './config.js'
 export type { ConfigSource, GuardConfig, GuardResolution, ProjectLayer, RuleId, VerifySetting } from './config.js'
-export { parsePatternsMarkdown, scanBlacklist } from './blacklist.js'
+export { scanBlacklist } from './blacklist.js'
 export type { BlacklistHit, ScanBlacklistOptions, ScanBlacklistResult } from './blacklist.js'

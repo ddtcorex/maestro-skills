@@ -17,38 +17,22 @@ export interface JournalEntry {
     redacted: true;
     note?: string;
 }
-/** Retention knobs. Count and age are BOTH windows; the larger one wins. */
+/** Retention knob: archives older than this many days are removed. */
 export interface RotateOptions {
-    /** Keep at least the newest N archive files (default 14). */
-    retainFiles?: number;
-    /** Keep at least archives newer than N days (default 30). */
-    retainDays?: number;
+    journalDays?: number;
 }
 /**
- * The journal block of the shared guard policy: the writes gate, the allow
- * counters and the retention windows. Validation already fell back any bad
- * value to its built-in default.
+ * The journal block of the shared guard policy: how many days of decisions are
+ * kept. `0` turns the journal off.
  */
 export interface JournalConfig {
-    /** `false` → `append()` writes nothing and `startFlush()` never starts. */
-    enabled?: boolean;
-    /** `false` → `count()` is a no-op, so allow decisions never reach disk. */
-    allowCounters?: boolean;
-    /** Default `retainFiles` for `rotate()`. */
-    retainFiles?: number;
-    /** Default `retainDays` for `rotate()`. */
-    retainDays?: number;
+    journalDays?: number;
 }
 export interface JournalOptions {
     /** Directory holding `journal.jsonl` and its lock; defaults to `journalDir()`. */
     dir?: string;
     now?: () => number;
     journal?: JournalConfig;
-    /**
-     * Whether this process may rotate. Default false: short-lived hook processes
-     * (Claude Code, claude-go) append synchronously and never rotate.
-     */
-    rotate?: boolean;
     /**
      * Whether this process keeps and flushes in-memory allow counters. Default
      * false: short-lived hook processes write no counter lines.
@@ -88,7 +72,6 @@ export declare class Journal {
     /** Boot-time gates derived from {@link JournalOptions}. */
     private readonly writesEnabled;
     private readonly countersEnabled;
-    private readonly rotationEnabled;
     constructor(options?: JournalOptions);
     /** The journal file this instance reads and appends. */
     get path(): string;
@@ -124,17 +107,12 @@ export declare class Journal {
      */
     read(limit?: number): Promise<JournalEntry[]>;
     /**
-     * Roll `journal.jsonl` into a dated archive, then enforce retention and
-     * return the REMOVED archive paths (the new archive is not a removal).
-     * Retention keeps an archive that is inside the file window OR inside the day
-     * window — i.e. the newer of the two — so a quiet month never prunes a busy
-     * fortnight. Never throws. An instance constructed without `rotate: true`
-     * never renames anything.
+     * Roll `journal.jsonl` into a dated archive, then delete archives older than
+     * `journalDays` and return the REMOVED archive paths (the new archive is not
+     * a removal). Never throws.
      *
      * Overlapping calls are serialized (see {@link enqueueRotation}) and the
-     * archive a call just created is never a retention candidate: with both
-     * windows empty the call would otherwise unlink the entire rolled history it
-     * had just renamed into place.
+     * archive a call just created is never a retention candidate.
      */
     rotate(opts?: RotateOptions): Promise<string[]>;
     private rotateOnce;
@@ -161,7 +139,7 @@ export declare class Journal {
     rotateIfStale(): Promise<string[]>;
     /**
      * Rotate once per `intervalMs` (default: one day) and return the disposer that
-     * stops it. This is what makes `retainFiles`/`retainDays` take effect on a
+     * stops it. This is what makes `journalDays` take effect on a
      * long-running host, not just at boot. The timer is unref'd so a pending roll
      * never keeps the host process alive, and a disabled journal or a
      * `rotate: false` instance starts no timer at all.

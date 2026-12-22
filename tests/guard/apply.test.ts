@@ -133,7 +133,7 @@ describe('apply() wiring', () => {
 
   it('registers the three read-only tools and their reversible effects', async () => {
     const { tools, labels } = await applied({ request: async () => 'allowed-once' })
-    expect(tools.map((t) => t.name).sort()).toEqual(['maestro_full_scan', 'maestro_guard_stats', 'maestro_guard_status'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['maestro_guard_stats', 'maestro_guard_status'])
     expect(labels).toContain('guard-journal-counter-flush')
     expect(labels).toContain('guard-journal-rotation')
   })

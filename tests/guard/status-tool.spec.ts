@@ -88,7 +88,7 @@ describe('guard status tools', () => {
     expect(res.journalPath).toBe(live(dir))
     expect(res.enabled).toBe(true)
 
-    const quiet = new Journal({ dir: await tempDir(), journal: { enabled: false } })
+    const quiet = new Journal({ dir: await tempDir(), journal: { journalDays: 0 } })
     const off = await createStatusTools({ journal: quiet, config: async () => CONFIG }).status()
     // The boot flag is the truth about this instance, so it is read from the
     // journal rather than re-derived from the config block.

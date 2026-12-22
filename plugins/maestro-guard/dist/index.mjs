@@ -5,4 +5,4 @@ export { segmentDirs, targetRepos } from './repos.mjs';
 export { redact } from './redact.mjs';
 export { Journal, journalDir, journalLockPath, journalPath } from './journal.mjs';
 export { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, projectConfigPath, projectConfigTracked, parseVerify, resolveGuardConfig, userConfigPath, } from './config.mjs';
-export { parsePatternsMarkdown, scanBlacklist } from './blacklist.mjs';
+export { scanBlacklist } from './blacklist.mjs';

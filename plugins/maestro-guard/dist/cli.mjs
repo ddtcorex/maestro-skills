@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-import { existsSync, realpathSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGuardConfig, userConfigPath } from './config.mjs';
 import { evaluateCall } from './evaluate.mjs';
-import { cleanPatterns, parsePatternsMarkdown, scanBlacklist, suggestFromHistory } from './blacklist.mjs';
-import { TIERS } from './tiers.mjs';
+import { cleanPatterns, scanBlacklist, suggestFromHistory } from './blacklist.mjs';
 function isPlainObject(v) {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -25,76 +24,6 @@ async function readStdin() {
     for await (const chunk of process.stdin)
         chunks.push(Buffer.from(chunk));
     return Buffer.concat(chunks).toString('utf8');
-}
-function defaultStorePath(env) {
-    const home = env.DSH_HOME || join(homedir(), '.dsh');
-    return join(home, 'dsh-maestro-config', 'settings.json');
-}
-/** Map the previous DSH store document to a user guard config file. */
-export function migrateStoreDocument(raw) {
-    const domains = isPlainObject(raw) && isPlainObject(raw.domains) ? raw.domains : {};
-    const guard = isPlainObject(domains.guard) ? domains.guard : {};
-    const out = {};
-    if (isPlainObject(guard.rules)) {
-        const rules = {};
-        for (const [rule, tier] of Object.entries(guard.rules)) {
-            if (typeof tier === 'string' && TIERS.includes(tier))
-                rules[rule] = tier;
-        }
-        if (Object.keys(rules).length > 0)
-            out.rules = rules;
-    }
-    for (const key of ['protectedBranches', 'protectedPaths', 'guardPaths']) {
-        if (Array.isArray(guard[key])) {
-            const list = guard[key].filter((x) => typeof x === 'string');
-            if (list.length > 0)
-                out[key] = list;
-        }
-    }
-    if (isPlainObject(guard.journal)) {
-        const j = guard.journal;
-        const journal = {};
-        if (typeof j.enabled === 'boolean')
-            journal.enabled = j.enabled;
-        if (typeof j.allowCounters === 'boolean')
-            journal.allowCounters = j.allowCounters;
-        if (typeof j.retainDays === 'number' && Number.isInteger(j.retainDays) && j.retainDays > 0)
-            journal.retainDays = j.retainDays;
-        if (typeof j.retainFiles === 'number' && Number.isInteger(j.retainFiles) && j.retainFiles > 0)
-            journal.retainFiles = j.retainFiles;
-        if (Object.keys(journal).length > 0)
-            out.journal = journal;
-    }
-    if (isPlainObject(guard.workingDirContainment)) {
-        const c = guard.workingDirContainment;
-        const containment = {};
-        if (typeof c.enabled === 'boolean')
-            containment.enabled = c.enabled;
-        if (typeof c.spillReads === 'boolean')
-            containment.spillReads = c.spillReads;
-        if (Object.keys(containment).length > 0)
-            out.workingDirContainment = containment;
-    }
-    if (isPlainObject(domains.guardBlacklist)) {
-        const bl = domains.guardBlacklist;
-        const blacklist = {};
-        if (Array.isArray(bl.patterns)) {
-            const patterns = bl.patterns.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean);
-            if (patterns.length > 0)
-                blacklist.patterns = patterns;
-        }
-        if (isPlainObject(bl.placeholders)) {
-            const placeholders = {};
-            for (const [k, v] of Object.entries(bl.placeholders))
-                if (typeof v === 'string')
-                    placeholders[k] = v;
-            if (Object.keys(placeholders).length > 0)
-                blacklist.placeholders = placeholders;
-        }
-        if (Object.keys(blacklist).length > 0)
-            out.blacklist = blacklist;
-    }
-    return out;
 }
 /** Run one CLI invocation and return its streams and exit code. */
 export async function runCli(args, opts = {}) {
@@ -151,40 +80,33 @@ export async function runCli(args, opts = {}) {
         };
         return { code: 0, stdout: JSON.stringify(output) + '\n', stderr: '' };
     }
-    if (command === 'migrate') {
-        const from = flagValue(rest, '--from') ?? defaultStorePath(env);
-        const outPath = userConfigPath(env);
-        const force = rest.includes('--force');
-        if (existsSync(outPath) && !force) {
-            return { code: 1, stdout: '', stderr: `maestro-guard migrate: ${outPath} already exists; pass --force to overwrite\n` };
-        }
-        let raw;
-        try {
-            raw = JSON.parse(await readFile(from, 'utf8'));
-        }
-        catch (e) {
-            return { code: 1, stdout: '', stderr: `maestro-guard migrate: cannot read ${from}: ${e.message}\n` };
-        }
-        const migrated = migrateStoreDocument(raw);
-        await mkdir(dirname(outPath), { recursive: true, mode: 0o700 });
-        await writeFile(outPath, JSON.stringify(migrated, null, 2) + '\n', { mode: 0o600 });
-        return { code: 0, stdout: `wrote ${outPath}\n`, stderr: '' };
-    }
     if (command === 'blacklist') {
         const configArg = flagValue(rest, '--config');
+        let config = {};
+        if (configArg) {
+            const configPath = resolve(cwd, configArg);
+            let rawConfig;
+            try {
+                rawConfig = JSON.parse(await readFile(configPath, 'utf8'));
+            }
+            catch (e) {
+                return { code: 1, stdout: '', stderr: `maestro-guard blacklist: cannot read config ${configPath}: ${e.message}\n` };
+            }
+            config = isPlainObject(rawConfig) ? rawConfig : {};
+        }
+        let roots = Array.isArray(config.roots) ? config.roots.filter((r) => typeof r === 'string') : [];
         if (!configArg) {
-            return { code: 1, stdout: '', stderr: 'usage: maestro-guard blacklist --config <file> [--staged] [--suggest] [--patterns-file <file>]\n' };
+            try {
+                const top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+                    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+                }).trim();
+                if (top)
+                    roots = [top];
+            }
+            catch {
+                roots = [];
+            }
         }
-        const configPath = resolve(cwd, configArg);
-        let rawConfig;
-        try {
-            rawConfig = JSON.parse(await readFile(configPath, 'utf8'));
-        }
-        catch (e) {
-            return { code: 1, stdout: '', stderr: `maestro-guard blacklist: cannot read config ${configPath}: ${e.message}\n` };
-        }
-        const config = isPlainObject(rawConfig) ? rawConfig : {};
-        const roots = Array.isArray(config.roots) ? config.roots.filter((r) => typeof r === 'string') : [];
         const allowlist = Array.isArray(config.allowlist)
             ? config.allowlist
             : undefined;
@@ -196,37 +118,29 @@ export async function runCli(args, opts = {}) {
             ? config.secretPatterns.filter((x) => typeof x === 'string')
             : undefined;
         const userRes = await loadGuardConfig({ cwd, env });
-        let patterns = cleanPatterns(userRes.config.blacklist);
-        let patternSource = 'the user guard config (blacklist.patterns)';
+        const patterns = cleanPatterns(userRes.config.blacklist);
         if (patterns.length === 0) {
-            const pf = flagValue(rest, '--patterns-file')
-                ?? (typeof config.patternsFile === 'string' ? config.patternsFile : undefined);
-            if (pf) {
-                const pfPath = resolve(cwd, pf);
-                try {
-                    patterns = parsePatternsMarkdown(await readFile(pfPath, 'utf8'));
-                    patternSource = pfPath;
-                }
-                catch (e) {
-                    return { code: 1, stdout: '', stderr: `maestro-guard blacklist: cannot read patterns file ${pfPath}: ${e.message}\n` };
-                }
-            }
+            return {
+                code: 1,
+                stdout: '',
+                stderr: `maestro-guard blacklist: no words configured; add them to the blacklist list in ${userConfigPath(env)}\n`,
+            };
         }
         const stagedOnly = rest.includes('--staged');
         const suggest = !stagedOnly && (rest.includes('--suggest') || rest.includes('--fix'));
         const stagedCwdFlag = flagValue(rest, '--staged-cwd');
         const stagedCwd = stagedCwdFlag === undefined ? cwd : resolve(cwd, stagedCwdFlag);
         const result = scanBlacklist({ roots, patterns, allowlist, excludes, stagedOnly, stagedCwd, secretPatterns, cwd });
-        const lines = [`[blacklist] ${patterns.length} patterns loaded from ${patternSource}`];
+        const lines = [`[blacklist] ${patterns.length} patterns loaded from the user guard config (blacklist)`];
         if (result.hits.length > 0) {
             lines.push('', `[blacklist] ❌ ${result.hits.length} file(s) hit the blacklist${stagedOnly ? ' (staged)' : ''}:`);
             for (const h of result.hits) {
                 lines.push(`  ${h.file}:${h.line}  pat=\`${h.pattern}\`  ...${h.snippet}...`);
             }
-            lines.push('', 'Fix: replace with placeholder (see docs/PUBLIC_WORD_BLACKLIST.md tables) and re-run.');
+            lines.push('', 'Fix: replace with a placeholder and re-run.');
         }
         else {
-            lines.push(`[blacklist] ✅ 0 hits — ${stagedOnly ? 'staged files clean' : 'public repos clean (HEAD)'}.`);
+            lines.push(`[blacklist] ✅ 0 hits — ${stagedOnly ? 'staged files clean' : 'tracked files clean'}.`);
         }
         if (suggest) {
             const suspects = suggestFromHistory(roots, cwd, patterns);
@@ -244,7 +158,7 @@ export async function runCli(args, opts = {}) {
     return {
         code: 1,
         stdout: '',
-        stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | migrate [--from <settings.json>] [--force] | blacklist --config <file> [--staged] [--suggest] [--patterns-file <file>]>\n',
+        stderr: 'usage: maestro-guard <show [--json] | check --input <json|-> | blacklist [--config <file>] [--staged] [--suggest]>\n',
     };
 }
 const isMain = (() => {

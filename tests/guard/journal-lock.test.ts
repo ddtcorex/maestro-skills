@@ -68,22 +68,20 @@ describe('per-surface process model', () => {
     stop()
   })
 
-  it('rotate: false never renames', async () => {
+  it('an append on the same UTC day never renames the live file', async () => {
     const dir = await tempDir()
-    const j = new Journal({ dir, now: () => NOW })
+    const j = new Journal({ dir, now: () => Date.now() })
     await j.append({ tool: 'bash', rule: 'r', tier: 'log', target: 'x', outcome: 'passed' })
-    expect(await j.rotate()).toEqual([])
     expect(await readdir(dir)).toEqual(['journal.jsonl'])
-    await utimes(live(dir), NOW / 1000 - 86_400, NOW / 1000 - 86_400)
     expect(await j.rotateIfStale()).toEqual([])
     expect(await readdir(dir)).toEqual(['journal.jsonl'])
   })
 
   it('two instances appending while one rotates lose no decision line and leave one archive', async () => {
     const dir = await tempDir()
-    const rotator = new Journal({ dir, now: () => NOW, rotate: true })
-    const a = new Journal({ dir, now: () => NOW })
-    const b = new Journal({ dir, now: () => NOW })
+    const rotator = new Journal({ dir, now: () => Date.now() })
+    const a = new Journal({ dir, now: () => Date.now() })
+    const b = new Journal({ dir, now: () => Date.now() })
     await a.append({ tool: 'bash', rule: 'seed', tier: 'log', target: 'seed', outcome: 'passed' })
     const writes: Promise<void>[] = []
     for (let i = 0; i < 20; i++) {

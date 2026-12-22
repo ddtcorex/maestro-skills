@@ -131,7 +131,7 @@ function renderStats(v) {
 }
 /**
  * Register the read-only journal tools on the host tool registry. Each
- * registration is its own reversible effect, matching `full-scan-tool.ts`;
+ * registration is its own reversible effect;
  * neither tool declares parameters, and both carry the `output: { schema,
  * render }` pair the registry requires (a definition without it fails to
  * register).

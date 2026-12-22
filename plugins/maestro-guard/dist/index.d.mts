@@ -10,5 +10,5 @@ export type { JournalConfig, JournalEntry, JournalOptions } from './journal.mjs'
 export type { Tier } from './tiers.mjs';
 export { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, projectConfigPath, projectConfigTracked, parseVerify, resolveGuardConfig, userConfigPath, } from './config.mjs';
 export type { ConfigSource, GuardConfig, GuardResolution, ProjectLayer, RuleId, VerifySetting } from './config.mjs';
-export { parsePatternsMarkdown, scanBlacklist } from './blacklist.mjs';
+export { scanBlacklist } from './blacklist.mjs';
 export type { BlacklistHit, ScanBlacklistOptions, ScanBlacklistResult } from './blacklist.mjs';
