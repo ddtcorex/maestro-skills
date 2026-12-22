@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.1] - 2026-12-22
+
+### Fixed
+
+- The guard reads a variable that the same command sets to a literal value, so `R=/path; git -C "$R" push origin fix/x` is judged like `git -C /path push origin fix/x`: a feature branch is no longer asked about, and the repository's `verify` gate, `locked` files and protected branches apply. A value that is computed, set conditionally, set twice or changed by a sourced file is still unknown and still asks.
+- A push without a refspec is judged by the branch of its own repository when one command works on several.
+
 ## [7.0.0] - 2026-12-22
 
 ### Added
