@@ -56,17 +56,17 @@ export async function evaluateCall(call, opts = {}) {
         const segs = unwrapSegments(parseCommand(command));
         verdicts.push(...checkPushes(segs, segmentDirs(segs, cwd), cfg.branches));
     }
-    const seen = new Set();
-    const findings = [];
+    // One finding per rule: its strictest match in the command.
+    const byRule = new Map();
     for (const verdict of verdicts) {
-        if (seen.has(verdict.ruleId))
-            continue;
-        seen.add(verdict.ruleId);
         const { tier } = decide(verdict, cfg.rules);
         if (tier === 'allow')
             continue;
-        findings.push({ ...verdict, level: tier });
+        const known = byRule.get(verdict.ruleId);
+        if (known === undefined || TIER_RANK[tier] > TIER_RANK[known.level])
+            byRule.set(verdict.ruleId, { ...verdict, level: tier });
     }
+    const findings = [...byRule.values()];
     let level = 'allow';
     for (const f of findings) {
         if (TIER_RANK[f.level] > TIER_RANK[level])

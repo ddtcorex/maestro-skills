@@ -64,4 +64,28 @@ describe('evaluateCall', () => {
     expect(ev.level).toBe('allow')
     expect(ev.findings).toEqual([])
   })
+
+  it('keeps the strictest match when one rule matches twice', async () => {
+    const ev = await evaluateCall(
+      { tool: 'bash', args: { command: 'npm publish --dry-run && npm publish' }, cwd: '/repo' },
+      { env: await envWithUser({}) },
+    )
+    expect(ev.level).toBe('ask')
+  })
+
+  it('asks for a force push of the current protected branch when force pushes are allowed', async () => {
+    const ev = await evaluateCall(
+      { tool: 'bash', args: { command: 'git push --force' }, cwd: '/repo' },
+      { env: await envWithUser({ rules: { 'push-force': 'allow' } }), branchOfFn: () => 'master' },
+    )
+    expect(ev.top.map((f) => f.ruleId)).toEqual(['push-protected'])
+  })
+
+  it('asks when a shell command reads a configured secret', async () => {
+    const ev = await evaluateCall(
+      { tool: 'bash', args: { command: 'cat /srv/app/config/keys.json' }, cwd: '/repo' },
+      { env: await envWithUser({ secrets: ['/srv/app/config/keys.json'] }) },
+    )
+    expect(ev.top.map((f) => f.ruleId)).toEqual(['read-secret'])
+  })
 })

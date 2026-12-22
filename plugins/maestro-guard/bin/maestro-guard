@@ -1,8 +1,3 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const cli = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'cli.mjs')
-const result = spawnSync(process.execPath, [cli, ...process.argv.slice(2)], { stdio: 'inherit' })
-process.exit(result.status ?? 1)
+// import() loads the same with and without a package.json "type" above this file.
+import('../dist/cli.mjs').then(({ main }) => main())

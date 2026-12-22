@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, readFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,37 +50,42 @@ export function readReceipt(repo, tree, steps) {
 }
 function runStep(step, root, env, timeoutMs, logPath) {
     return new Promise((resolvePromise) => {
-        const log = createWriteStream(logPath, { flags: 'a' });
+        // The log file is the child's own output: a pipe would stay open, and the
+        // run would hang, for as long as a daemon the step started keeps it.
+        const log = openSync(logPath, 'a');
         const child = spawn('sh', ['-c', step], {
-            cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+            cwd: root, env, detached: true, stdio: ['ignore', log, log],
         });
-        let tail = '';
+        closeSync(log);
         let timedOut = false;
-        const append = (chunk) => {
-            log.write(chunk);
-            tail = (tail + chunk.toString('utf8')).slice(-4000);
+        const killGroup = () => {
+            if (child.pid === undefined)
+                return;
+            try {
+                process.kill(-child.pid, 'SIGKILL');
+            }
+            catch {
+                child.kill('SIGKILL');
+            }
         };
-        child.stdout?.on('data', append);
-        child.stderr?.on('data', append);
         const timer = setTimeout(() => {
             timedOut = true;
-            if (child.pid !== undefined) {
-                try {
-                    process.kill(-child.pid, 'SIGKILL');
-                }
-                catch {
-                    child.kill('SIGKILL');
-                }
-            }
+            killGroup();
         }, timeoutMs);
+        // The step has its own process group, so a stopped verify must take it along.
+        const stop = () => {
+            killGroup();
+            process.exit(1);
+        };
+        process.once('SIGINT', stop).once('SIGTERM', stop);
         const finish = (ok) => {
             clearTimeout(timer);
-            log.end(() => {
-                resolvePromise({ ok, timedOut, tail: tail.split('\n').filter((l) => l.trim() !== '').slice(-20) });
-            });
+            process.off('SIGINT', stop).off('SIGTERM', stop);
+            const tail = ok ? '' : readFileSync(logPath, 'utf8').slice(-4000);
+            resolvePromise({ ok, timedOut, tail: tail.split('\n').filter((l) => l.trim() !== '').slice(-20) });
         };
         child.on('error', () => finish(false));
-        child.on('close', (code) => finish(code === 0 && !timedOut));
+        child.on('exit', (code) => finish(code === 0 && !timedOut));
     });
 }
 async function pruneReceipts(dir) {
@@ -172,6 +177,7 @@ export async function runVerify(repo, opts) {
     const timings = [];
     for (const step of verify.steps) {
         const started = Date.now();
+        opts.print(`${step}: running`);
         const result = await runStep(step, root, stepEnv, timeoutMs, logPath);
         const ms = Date.now() - started;
         timings.push({ run: step, ms });

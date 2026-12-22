@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { chmod, mkdtemp, mkdir, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readReceipt, receiptDir, runVerify } from '../../plugins/maestro-guard/src/verify.js'
 import { runCli } from '../../plugins/maestro-guard/src/cli.js'
 
@@ -97,6 +98,7 @@ describe('maestro-guard verify', () => {
     git(repo, 'commit', '-q', '-m', 'change')
     const changed = await runCli(['verify', '--status'], { cwd: repo, env: { MAESTRO_GUARD_USER_CONFIG: join(repo, 'none.json') } })
     expect(changed.stdout).toMatch(/no pass/)
+    expect(changed.code).toBe(1)
   })
 
   it('kills a step that outlives timeoutMs and leaves no child process', async () => {
@@ -169,5 +171,27 @@ describe('maestro-guard verify', () => {
     )
     expect(readReceipt(repo, tree, ['true'])).toBeDefined()
     expect(readReceipt(repo, tree, ['false'])).toBeUndefined()
+  })
+
+  it('does not wait for a background process a step leaves behind', async () => {
+    const repo = await makeRepo(['setsid sleep 4 & echo done'])
+    const started = Date.now()
+    expect((await run(repo)).code).toBe(0)
+    expect(Date.now() - started).toBeLessThan(3000)
+  })
+
+  it('prints each step while it runs, and stops the step when it is itself stopped', async () => {
+    const repo = await makeRepo(['echo $$ > .git/step.pid; sleep 30'])
+    const cli = fileURLToPath(new URL('../../plugins/maestro-guard/bin/maestro-guard', import.meta.url))
+    const child = spawn(cli, ['verify'], { cwd: repo })
+    let out = ''
+    child.stdout.on('data', (chunk) => { out += chunk })
+    const exited = new Promise((r) => child.on('exit', r))
+    await vi.waitFor(async () => expect(await readFile(join(repo, '.git', 'step.pid'), 'utf8')).toMatch(/\d/), 4000)
+    expect(out).toContain('sleep 30: running')
+    child.kill('SIGTERM')
+    await exited
+    const pid = Number(await readFile(join(repo, '.git', 'step.pid'), 'utf8'))
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 2000)
   })
 })

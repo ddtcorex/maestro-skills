@@ -163,7 +163,7 @@ const RAW_GH_RELEASE = /\bgh\s+release\s+(?:create|publish)\b/i;
 /** `gh api … DELETE …` — the protected branch it runs on is checked separately. */
 const RAW_GH_API_DELETE = /\bgh\s+api\b[\s\S]*\bdelete\b/i;
 const RAW_PUBLISH = /\b(pnpm|npm|yarn)\b[^\n]*\bpublish\b/;
-const RAW_GIT_PUSH = /\bgit\s+push\b/;
+export const RAW_GIT_PUSH = /\bgit\s+push\b/;
 const RAW_RELEASE_TAG = /refs\/tags\/|(?:^|\s)v?\d+\.\d+\.\d+(?:[-+][0-9a-z.]+)?(?:\s|$)/;
 const RAW_FORCE_PUSH = /(?:^|\s)(?:--force(?:-with-lease)?|-f)(?:=|\s|$)/;
 const RAW_REMOTE_EXEC = /\b(curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\b(source|\.)\s*<\(\s*(curl|wget)\b|\b(?:ba|z|da)?sh\s*<\(\s*(curl|wget)\b/;
@@ -281,10 +281,11 @@ function classifyPush(seg, command, ctx, cwd) {
     if (seg.flags.includes('--tags')) {
         out.push({ ruleId: 'release', tier: 'ask', target: command });
     }
+    const named = out.length > 0;
     if (isForcePush(seg)) {
         out.push({ ruleId: 'push-force', tier: 'ask', target: command });
     }
-    if (out.length > 0)
+    if (named)
         return out;
     const explicit = seg.refspecs.slice(1).filter((r) => !isImplicitRefspec(r));
     if (explicit.length > 0)
@@ -423,27 +424,28 @@ function isRemoteExecPair(segs, i) {
         seg.argv.some((t) => t.startsWith('(curl') || t.startsWith('(wget')));
 }
 /**
- * The verdict for a segment the parser could not resolve: `ask` for the rule its
- * `rawSurface` names, `undefined` when it names none. This is the §5.3
+ * The verdicts for a segment the parser could not resolve: `ask` for every rule
+ * its `rawSurface` names, none when it names none. This is the §5.3
  * escalation, scoped so that an unresolved wrapper around a harmless command
  * stays quiet.
  */
-function ambiguousVerdict(seg, command) {
+function ambiguousVerdicts(seg, command) {
     const raw = rawSurface(seg);
+    const named = [];
     if (RAW_GH_PR_MERGE.test(raw))
-        return { ruleId: 'merge', tier: 'ask', target: command };
+        named.push('merge');
     if (RAW_PUBLISH.test(raw))
-        return { ruleId: 'publish', tier: 'ask', target: command };
+        named.push('publish');
     if (RAW_GIT_PUSH.test(raw)) {
         if (RAW_RELEASE_TAG.test(raw))
-            return { ruleId: 'release', tier: 'ask', target: command };
+            named.push('release');
         if (RAW_FORCE_PUSH.test(raw))
-            return { ruleId: 'push-force', tier: 'ask', target: command };
-        return { ruleId: 'push-protected', tier: 'ask', target: command };
+            named.push('push-force');
+        named.push('push-protected');
     }
     if (RAW_REMOTE_EXEC.test(raw))
-        return { ruleId: 'run-remote', tier: 'ask', target: command };
-    return undefined;
+        named.push('run-remote');
+    return named.map((ruleId) => ({ ruleId, tier: 'ask', target: command }));
 }
 const ALLOW = (target) => ({ ruleId: '', tier: 'allow', target });
 /**
@@ -710,9 +712,7 @@ function isAccess(seg, secrets, roots = []) {
     if (verb !== undefined && MENTION_VERBS.has(verb))
         return false;
     const argvSurface = seg.argv.join(' ');
-    if (!isBlockedPath(argvSurface))
-        return false;
-    if (!matchesConfiguredPath(argvSurface, secrets, roots))
+    if (!isBlockedPath(argvSurface) && !matchesConfiguredPath(argvSurface, secrets, roots))
         return false;
     return seg.ambiguous || (verb !== undefined && ACCESS_VERBS.test(verb));
 }
@@ -795,9 +795,9 @@ export function classifyAll(ctx) {
             // Ambiguity escalates first: a segment the parser could not resolve is
             // asked about whenever its own raw text names a verb the rules resolve.
             if (seg.ambiguous) {
-                const escalated = ambiguousVerdict(seg, command);
-                if (escalated) {
-                    out.push(escalated);
+                const escalated = ambiguousVerdicts(seg, command);
+                if (escalated.length > 0) {
+                    out.push(...escalated);
                     continue;
                 }
             }
