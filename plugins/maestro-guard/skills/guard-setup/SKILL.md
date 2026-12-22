@@ -1,67 +1,90 @@
 ---
 name: guard-setup
-description: Use when configuring, inspecting or migrating the shared tool guard policy in the user file or a project file, or when adding a blacklist pattern to the scan.
+description: Use when configuring or inspecting the shared tool guard policy, adding a verification step, locking a file, or adding a private word to the scan.
 compatibility: claude, codex, opencode, copilot, dsh, agy
 ---
 
 # Guard setup
 
-One guard policy and one engine cover every agent surface: Claude Code, claude-go, OpenCode and the harness row served by this plugin. The guard is a pre-call hook: it denies, asks or journals a tool call that pushes to a protected branch, forces a push, tags or publishes a release, reads a credential path or writes outside the working directory.
+One guard policy and one engine cover every agent surface: Claude Code, claude-go, OpenCode and the harness row served by this plugin. The guard is a pre-call hook: it judges every rule the call matches, takes the strictest level, and denies, asks, logs or allows the call.
 
-## Two files, two scopes
+## Two files, seven keys
 
-| Scope | Path | Owner | Tracked |
-|---|---|---|---|
-| User | `~/.config/maestro/guard.json` (`XDG_CONFIG_HOME`) | the owner of the machine | no |
-| Project | `.maestro/guard.json` at the git root of the session | the repository | yes (an untracked one is a reported problem) |
+The owner's file is `~/.config/maestro/guard.json` (`XDG_CONFIG_HOME`). The project's file is `.maestro/guard.json` at the repository root, tracked by git (an untracked one is reported and ignored). Both are optional; a missing file leaves the defaults in force.
 
-Both are optional. A missing, unreadable or unparseable file leaves the built-in defaults in force; it never turns a rule off.
+| Key | Question it answers | Project file | Owner's file | Default |
+|---|---|---|---|---|
+| `branches` | Which branches are protected? | yes | yes | `master`, `main` |
+| `secrets` | Which extra paths hold credentials? Reading them asks too | yes | yes | built-in list per agent |
+| `locked` | Which files may an agent read but never change? | yes | yes | the guard's own files |
+| `rules` | What happens when a rule matches? | stricter only | yes | table below |
+| `verify` | Which commands must pass before a push? | yes | no | none |
+| `journalDays` | How many days of decisions are kept? `0` turns the journal off | no | yes | 30 |
+| `blacklist` | Which private words must not reach a public repository? | no | yes | none |
 
-## Schema
+Minimal project file, all keys optional:
 
 ```json
 {
-  "rules": { "secret.access": "ask", "git.push.protected": "ask" },
-  "protectedBranches": ["master", "main"],
-  "protectedPaths": ["~/.config/example/auth.json"],
-  "guardPaths": ["~/.config/example/guard.json"],
-  "journal": { "enabled": true, "retainDays": 30, "retainFiles": 14, "allowCounters": true },
-  "workingDirContainment": { "enabled": true, "spillReads": true },
-  "blacklist": { "patterns": [], "placeholders": {} }
+  "branches": ["develop", "staging"],
+  "secrets": ["config/keys.json"],
+  "locked": [".env.production"],
+  "rules": { "merge": "ask" },
+  "verify": ["make test", "make build"]
 }
 ```
 
-Rules carry a tier: `allow < journal < ask < deny`. Default tiers: `git.push.protected`, `git.tag.release`, `git.push.force`, `gh.release.create`, `gh.protection.delete`, `pkg.publish`, `secret.access`, `fs.write.outside`, `net.exec.remote` are `ask`; `git.merge.protected` is `journal`; `guard.tamper` is `deny`. A classify-level `deny` cannot be lowered by configuration. The retired key `cwdContainment` is rejected with a message naming `workingDirContainment`.
+Paths in `secrets` and `locked` are relative to the repository root in a project file; `~` works in both files; a directory covers what is in it. Matching is on whole path segments, so `.env.production` does not match `.env.production.example`.
 
-## Merge table
+## Rules and levels
 
-Built-in defaults, then the user file, then the project file. Neither layer replaces the other whole.
+Levels are `allow < log < ask < deny`. `log` allows the call and records it in the journal.
 
-| Field | User layer | Project layer |
+| Rule | Matches | Default |
 |---|---|---|
-| `rules` | may raise or lower a built-in tier | may only raise above the user's effective tier; a lower value is ignored and reported |
-| `protectedBranches`, `protectedPaths`, `guardPaths` | union with defaults | union; no layer can remove an entry |
-| `workingDirContainment.enabled`, `spillReads`, `journal.enabled` | may turn a default protection off | may only turn one on; `false` is ignored and reported |
-| `journal.retainDays`, `retainFiles`, `allowCounters` | accepted | rejected with a problem |
-| `blacklist` | accepted, user only | rejected with a problem: private words never enter a tracked file |
+| `push-protected` | push to a protected branch | `ask` |
+| `push-force` | force push | `ask` |
+| `push-unverified` | push of code without a passing verification receipt | `deny` |
+| `merge` | `gh pr merge` | `log` |
+| `release` | push of a version tag, `gh release create` | `ask` |
+| `publish` | `npm publish` and the like | `ask` |
+| `unprotect-branch` | removing GitHub branch protection | `ask` |
+| `read-secret` | access to a credential path | `ask` |
+| `write-outside` | a file tool writing outside the working directory | `ask` |
+| `run-remote` | running a downloaded script piped to a shell | `ask` |
 
-Unknown keys and wrong types are dropped per key with a message, while the valid keys in the same file still apply. Never weaken a user tier from a project file: the project layer can only tighten.
+Changing a `locked` path is always `deny` and is not a rule; no setting lowers it. A publish dry run stays `log` even when `publish` is `ask`. Every rule a command matches is evaluated and the strictest level wins; the message names every rule at that level.
+
+## How the two files combine
+
+- `branches`, `secrets` and `locked` add up. Nothing removes an entry.
+- `rules`: the owner's file sets any level. A project file can only be stricter.
+- `verify` belongs to the project, `journalDays` and `blacklist` to the machine. In the other file they are reported and ignored.
+
+A command's project file is the one of the repository the command works on (`git -C` or `cd`), not of the session directory. Every mistake is reported the same way: an unknown key, an unknown rule (the 6.4.0 names point to the new one) or a bad value is ignored, the rest still applies, and the first problem appears at the end of every ask or deny. An invalid `verify` denies the push instead of being ignored.
 
 ## Commands
 
 The `maestro-guard` CLI ships with this package (`@ddtcorex/maestro-skills`).
 
 ```bash
-maestro-guard show [--json]       # effective config, source per field, every problem
-maestro-guard check --input -     # evaluate one { tool, args, cwd } call, prints tier, ruleId, reason, target
-maestro-guard migrate             # write the user file from the previous agent harness store
-maestro-guard blacklist --config <file> [--staged] [--suggest] [--patterns-file <file>]
+maestro-guard show [--json]        # effective config, source per field, every problem
+maestro-guard check --input -      # evaluate one { tool, args, cwd } call
+maestro-guard verify [--status]    # run the verify steps, or report whether HEAD has a pass
+maestro-guard blacklist [--config <file>] [--staged] [--suggest]
 ```
 
-`migrate` reads the previous settings store once, preserves the branch list, tier overrides, flags and blacklist patterns and placeholders, drops null tiers and the stale key, and refuses to overwrite an existing user file without `--force`. Run it once by hand, never from a hook.
+`verify` refuses a dirty tree (untracked files included; ignored files are fine), runs the steps in order from the repository root, stops at the first failure, prints one line per step with its time, keeps the full output in `<git common dir>/maestro-verify/last.log` and on success writes a receipt keyed by `HEAD^{tree}`. A step that changes a tracked file or moves `HEAD` fails the run; a step that outlives 30 minutes is killed. The newest 50 receipts are kept, and every worktree of the repository shares them. `verify --status` reports whether `HEAD` has a pass.
 
-`blacklist` scans the public checkouts for private words from the user config `blacklist.patterns`, falling back to `--patterns-file`. The scan is user-scope only: never put private words in the project file. It exits 1 on a hit and keeps the caller's report format.
+`blacklist` takes its words only from the owner's `blacklist`. With no words it exits 1 and says where to add them. Without `--config` it scans the tracked files of the current repository.
+
+## Limits
+
+- `write-outside` covers the file tools only. `echo x > /etc/x` in a shell command is not caught.
+- The guard sees agent tool calls only. What a human types in a terminal is not gated.
+- `locked` and `read-secret` in a shell command are best effort: the guard reads the command, not the disk.
+- A receipt is a record, not a signature: the guard stops forgetting and shortcuts, it is not a sandbox.
 
 ## Verify a change
 
-Run `maestro-guard show` after editing either file: every field shows its effective value and the layer it came from, and a lowering or a user-only attempt in the project file appears as a problem. Use `maestro-guard check` with a representative tool call to confirm the tier before relying on it.
+Run `maestro-guard show` after editing either file: every field shows its effective value and the layer it came from, and every ignored or retired key appears as a problem. Use `maestro-guard check` with a representative tool call to confirm the level before relying on it.
