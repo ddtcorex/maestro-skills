@@ -112,6 +112,7 @@ Antigravity limits:
 
 - Only `run_command`, `read_file`, `write_file` and `edit_file` are checked. Text typed into a running command and MCP tools are not checked.
 - A missing `node` on `PATH`, a hook that crashes or a hook that times out lets the call run.
+- `agy --dangerously-skip-permissions` approves `force_ask` by itself, so a rule that asks no longer stops the call: a push to `master` went through on 1.6.2. A rule that denies still blocks. Raise a rule to `deny` in the guard config when it must hold in that mode.
 - A project's `.agents/hooks.json` can turn hooks off; the guard blocks an agent that writes it, but a repository that already ships one runs unguarded.
 
 ## Limits
