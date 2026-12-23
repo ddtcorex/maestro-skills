@@ -6,7 +6,7 @@ compatibility: claude, codex, opencode, copilot, dsh, agy
 
 # Guard setup
 
-One guard policy and one engine cover every agent surface: Claude Code, claude-go, OpenCode, Codex and the harness row served by this plugin. The guard is a pre-call hook: it judges every rule the call matches, takes the strictest level, and denies, asks, logs or allows the call.
+One guard policy and one engine cover every agent surface: Claude Code, claude-go, OpenCode, Codex, Antigravity and the harness row served by this plugin. The guard is a pre-call hook: it judges every rule the call matches, takes the strictest level, and denies, asks, logs or allows the call.
 
 ## Two files, seven keys
 
@@ -97,6 +97,22 @@ Codex limits:
 - A project's own `.codex/config.toml` can turn hooks off for that project. The guard blocks an agent that writes it, but a repository that already ships one runs unguarded: read it before you trust the project.
 - A hook that crashes before answering, or times out, lets the command run.
 - `node` must be on the `PATH` Codex starts with, or nothing is checked.
+
+## Antigravity
+
+Load the plugin from `~/.gemini/config/plugins.json`:
+
+```
+{"entries":[{"path":"<path to plugins/maestro-guard>"}]}
+```
+
+The plugin loads its root `hooks.json` for `run_command`, `read_file`, `write_file` and `edit_file`. `ask` becomes `force_ask`, so an interactive session asks and `agy -p` denies; a call the guard has no objection to answers `{}`, never `allow`. The `antigravity` surface treats `~/.config/antigravity` as a secret and locks `~/.gemini/config/{plugins.json,hooks.json,config.json,plugins}` plus a project's `.agents/hooks.json`, `.agents/plugins.json` and `.agents/plugins`.
+
+Antigravity limits:
+
+- Only `run_command`, `read_file`, `write_file` and `edit_file` are checked. Text typed into a running command and MCP tools are not checked.
+- A missing `node` on `PATH`, a hook that crashes or a hook that times out lets the call run.
+- A project's `.agents/hooks.json` can turn hooks off; the guard blocks an agent that writes it, but a repository that already ships one runs unguarded.
 
 ## Limits
 

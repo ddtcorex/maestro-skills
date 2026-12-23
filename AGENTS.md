@@ -43,7 +43,7 @@ Describe durable outcomes in the PR description as well.
 A dual-ecosystem plugin (`maestro-skills`, npm `@ddtcorex/maestro-skills`)
 bundling the Magento 2, Govard and web framework domain skills written here,
 split into one plugin per area (`src/areas.ts`). It carries one small process area, `maestro-process` (four process skills trimmed from a third-party MIT process library, no upstream tracking, plus three loop skills written here; see its
-`THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. A second small area, `maestro-lean`, carries always-on smallest-change rules adapted from an MIT upstream (see its `THIRD-PARTY-NOTICES.md`), delivered to Claude Code by hooks and to OpenCode by the session hook, plus a `lean-review` skill. A third area, `maestro-guard`, carries the shared tool guard engine and policy, compiled to committed ESM under `plugins/maestro-guard/dist/`, a `maestro-guard` CLI (with `verify` and receipt-backed `push-unverified`), a Claude Code `PreToolUse` hook, a Codex `PreToolUse` hook (`hooks/codex.json`, proven on a real binary by `scripts/guard-codex-e2e.mjs`), an OpenCode permission hook and the DSH guard row (which also carries the DSH-only self-kill guard), plus a `guard-setup` skill. Distributed via self-listing marketplaces for both
+`THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. A second small area, `maestro-lean`, carries always-on smallest-change rules adapted from an MIT upstream (see its `THIRD-PARTY-NOTICES.md`), delivered to Claude Code by hooks and to OpenCode by the session hook, plus a `lean-review` skill. A third area, `maestro-guard`, carries the shared tool guard engine and policy, compiled to committed ESM under `plugins/maestro-guard/dist/`, a `maestro-guard` CLI (with `verify` and receipt-backed `push-unverified`), a Claude Code `PreToolUse` hook, a Codex `PreToolUse` hook (`hooks/codex.json`, proven on a real binary by `scripts/guard-codex-e2e.mjs`), an Antigravity `PreToolUse` hook (root `hooks.json`, proven on a real binary by `scripts/guard-antigravity-e2e.mjs`), an OpenCode permission hook and the DSH guard row (which also carries the DSH-only self-kill guard), plus a `guard-setup` skill. Distributed via self-listing marketplaces for both
 Claude Code and Codex CLI, and as a DeepSeek Harness Cordis plugin. Application
 code lives in `src/` (the Cordis skill provider and OpenCode plugin) and in
 `plugins/maestro-guard/src/` (guard engine, CLI, hooks, DSH row); `tests/` is
@@ -141,9 +141,14 @@ paths: it works for three tools, but for different reasons:
   verified live that it requires each entry's `source.url` to be `https`
   with a pinned `sha256` and `version` (a release-zip registry, not a git
   tree to self-list from), so this repo has no `.antigravity-plugin`
-  marketplace file and each area installs individually, by local path or a
+  marketplace file. Each area installs individually, by local path or a
   `github.com/.../tree/<branch>/<path>` URL (`agy plugin install` accepts
-  both, confirmed live).
+  both, confirmed live), and a global `~/.gemini/config/plugins.json` can
+  load any plugin folder by absolute path (`{"entries":[{"path":"<install
+  path>"}]}`), so every area can load from one file without installing each.
+  An area plugin carries its Antigravity rules in `rules/AGENTS.md` and its
+  hooks in a root `hooks.json` (`agy plugin validate` reports `rules 1` and
+  `hooks 1`).
 
 OpenCode V2 has a plugin loader. `src/opencode.ts` exports one plugin through
 `package.json#exports["./server"]`, with `./opencode` naming the same
@@ -297,6 +302,10 @@ pnpm check:guard-dist
 # The guard on a real Codex binary (temporary HOME, mock model; skips without codex)
 node scripts/guard-codex-e2e.mjs
 
+# The guard on a real agy binary (temporary HOME; agy uses the signed-in
+# account, so this is a manual release check with one short prompt per case)
+node scripts/guard-antigravity-e2e.mjs
+
 # Validate plugin + marketplace manifest (must be run from repo root)
 claude plugin validate . --strict
 
@@ -327,6 +336,7 @@ unset CODEX_HOME                       # the temp dir is disposable -- nothing e
 # under --strict, not an error on its own.
 agy plugin validate plugins/maestro-magento2 --strict --json
 agy plugin validate plugins/maestro-process --json
+agy plugin validate plugins/maestro-guard --json   # reports hooks 1 from the root hooks.json
 
 # Local install/uninstall round-trip. HOME=$(mktemp -d) fully isolates agy's
 # config (confirmed live: it writes only under $HOME/.gemini/config/, never

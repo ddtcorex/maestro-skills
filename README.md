@@ -24,9 +24,9 @@ Every skill lives under `plugins/<area>/skills/<name>/SKILL.md`, one plugin per 
 | `maestro-lean` | lean-review |
 | `maestro-guard` | guard-setup |
 
-`maestro-process`, `maestro-lean` and `maestro-guard` are the areas with hooks. `maestro-process` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 1400 characters) that names the seven skills and when each applies. `maestro-lean` runs `hooks/session-start` on `SessionStart` (`startup`, `resume`, `clear`, `compact`) and `hooks/subagent-start` in every subagent: the session gets `rules.md` (about 2900 characters) and then a codebase map built from `git ls-files` (at most 2000 characters, dropped when `node` is missing or the directory is not a git work tree), and the subagent gets the rules only. On OpenCode the same rules and map arrive from the plugin's session `context` hook as one system part per request, and only when the `maestro-lean` area is loaded. Claude Code and OpenCode add that text to the session context; DSH does not run plugin hooks, so on DSH the rules arrive only when the host links `rules.md` into the user-global instruction chain at `~/.agents/AGENTS.md`.
+`maestro-process`, `maestro-lean` and `maestro-guard` are the areas with hooks. `maestro-process` runs `hooks/session-start` on `SessionStart` (`startup`, `clear`, `compact`), which injects `hooks/bootstrap.md` (about 1400 characters) that names the seven skills and when each applies. `maestro-lean` runs `hooks/session-start` on `SessionStart` (`startup`, `resume`, `clear`, `compact`) and `hooks/subagent-start` in every subagent: the session gets `rules.md` (about 2900 characters) and then a codebase map built from `git ls-files` (at most 2000 characters, dropped when `node` is missing or the directory is not a git work tree), and the subagent gets the rules only. On OpenCode the same rules and map arrive from the plugin's session `context` hook as one system part per request, and only when the `maestro-lean` area is loaded. Claude Code and OpenCode add that text to the session context; DSH does not run plugin hooks, so on DSH the rules arrive only when the host links `rules.md` into the user-global instruction chain at `~/.agents/AGENTS.md`. `maestro-lean` and `maestro-process` each also ship `rules/AGENTS.md` for Antigravity, a byte-for-byte copy of `rules.md` and `hooks/bootstrap.md` that a test keeps in step.
 
-`maestro-guard` carries the shared tool guard policy and engine, compiled to committed ESM under `plugins/maestro-guard/dist/`. It runs a Claude Code `PreToolUse` hook for every guarded tool, an OpenCode `permission.hook('evaluate')` for shell calls, a Codex `PreToolUse` hook for shell commands and `apply_patch` (trust it in `/hooks`; see guard-setup for its limits), and serves the DSH row, its tools and a `maestro-guard` CLI (`show`, `check`, `verify`, `blacklist`) from the npm package. A project's `.maestro/guard.json` `verify` steps gate pushes through the `push-unverified` rule and feed the verification loop when `loop.json` has no `checks`. The DSH row also registers the DSH-only self-kill guard, which denies shell commands that would kill or restart the running `dsh web` process and points to `dsh_web_restart`.
+`maestro-guard` carries the shared tool guard policy and engine, compiled to committed ESM under `plugins/maestro-guard/dist/`. It runs a Claude Code `PreToolUse` hook for every guarded tool, an OpenCode `permission.hook('evaluate')` for shell calls, a Codex `PreToolUse` hook for shell commands and `apply_patch` (trust it in `/hooks`; see guard-setup for its limits), an Antigravity `PreToolUse` hook in a root `hooks.json` for `run_command`, `read_file`, `write_file` and `edit_file` (`ask` becomes `force_ask`; see guard-setup for its limits), and serves the DSH row, its tools and a `maestro-guard` CLI (`show`, `check`, `verify`, `blacklist`) from the npm package. A project's `.maestro/guard.json` `verify` steps gate pushes through the `push-unverified` rule and feed the verification loop when `loop.json` has no `checks`. The DSH row also registers the DSH-only self-kill guard, which denies shell commands that would kill or restart the running `dsh web` process and points to `dsh_web_restart`.
 
 
 ```
@@ -50,7 +50,7 @@ maestro-skills/
     └── skills/<name>/SKILL.md
 ```
 
-`plugins/maestro-guard/` also holds application code: `src/` (engine, CLI, verify, push check, Claude hook, Codex hook, DSH row), `bin/maestro-guard` (node launcher for the CLI), `dist/` (committed `.mjs` and `.d.mts`, rebuilt by `node scripts/build-guard.mjs`), `hooks/hooks.json` (Claude Code), `hooks/codex.json` (Codex), and `HISTORY.md`.
+`plugins/maestro-guard/` also holds application code: `src/` (engine, CLI, verify, push check, Claude hook, Codex hook, Antigravity hook, DSH row), `bin/maestro-guard` (node launcher for the CLI), `dist/` (committed `.mjs` and `.d.mts`, rebuilt by `node scripts/build-guard.mjs`), `hooks/hooks.json` (Claude Code), `hooks/codex.json` (Codex), `hooks.json` (Antigravity), and `HISTORY.md`.
 
 ---
 
@@ -172,7 +172,10 @@ agy plugin install https://github.com/ddtcorex/maestro-skills/tree/master/plugin
 > `version` (a release-zip registry), not a local relative path like the
 > Claude Code and Codex CLI marketplaces above, so each area installs
 > individually instead of `agy plugin marketplace add` + `agy plugin install
-> <area>@ddtcorex`. Update by uninstalling and reinstalling:
+> <area>@ddtcorex`. A global `~/.gemini/config/plugins.json` can also load
+> any plugin folder by absolute path (`{"entries":[{"path":"<install
+> path>"}]}`), so every area loads from one file without installing each.
+> Update by uninstalling and reinstalling:
 > `agy plugin uninstall maestro-magento2 && agy plugin install
 > https://github.com/ddtcorex/maestro-skills/tree/master/plugins/maestro-magento2`.
 
