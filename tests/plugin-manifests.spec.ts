@@ -67,6 +67,23 @@ describe('codex marketplace', () => {
     }
   })
 
+  it('ships the guard with a Codex hook file whose commands Codex can run', async () => {
+    const plugin = 'plugins/maestro-guard'
+    const manifest = await json(`${plugin}/.codex-plugin/plugin.json`)
+    // Without this key Codex loads the Claude hooks.json, ignores `args` and lets every call through.
+    expect(manifest.hooks).toBe('./hooks/codex.json')
+    expect(manifest.description).toContain('Codex')
+    const declared = await json(`${plugin}/${manifest.hooks}`) as { hooks: { PreToolUse: { matcher: string; hooks: Entry[] }[] } }
+    const group = declared.hooks.PreToolUse[0]!
+    expect(group.matcher.split('|')).toEqual(['Bash', 'apply_patch'])
+    for (const hook of group.hooks) {
+      expect(hook).not.toHaveProperty('args')
+      const paths = [...String(hook.command).matchAll(/\$\{PLUGIN_ROOT\}\/([^"\s]+)/g)].map(m => m[1]!)
+      expect(paths.length).toBeGreaterThan(0)
+      for (const path of paths) expect(existsSync(join(root, plugin, path)), path).toBe(true)
+    }
+  })
+
   it('leaves no repo-root codex plugin manifest', () => {
     expect(existsSync(join(root, '.codex-plugin'))).toBe(false)
   })
