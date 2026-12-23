@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -25,6 +25,13 @@ describe('maestro-lean contract', () => {
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThan(4500)
     expect(text).not.toMatch(/ponytail/i)
     expect(text).not.toMatch(/\b(?:lite|ultra)\b/i)
+  })
+
+  it('rules/AGENTS.md is a real copy of rules.md for Antigravity', () => {
+    const copy = join(plugin, 'rules', 'AGENTS.md')
+    expect(existsSync(copy), 'rules/AGENTS.md is missing').toBe(true)
+    expect(lstatSync(copy).isSymbolicLink()).toBe(false)
+    expect(readFileSync(copy)).toEqual(readFileSync(rules))
   })
 
   it('keeps the upstream MIT notice', () => {

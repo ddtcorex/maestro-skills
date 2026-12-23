@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseFrontmatter } from '../src/frontmatter.ts'
@@ -105,6 +105,13 @@ describe('maestro-process contract', () => {
     expect(line).toBeDefined()
     expect(line).toContain('maestro-brainstorming')
     expect(Buffer.byteLength(ctx, 'utf8')).toBeLessThan(4000)
+  })
+
+  it('rules/AGENTS.md is a real copy of hooks/bootstrap.md for Antigravity', () => {
+    const copy = join(PLUGIN, 'rules', 'AGENTS.md')
+    expect(existsSync(copy), 'rules/AGENTS.md is missing').toBe(true)
+    expect(lstatSync(copy).isSymbolicLink()).toBe(false)
+    expect(readFileSync(copy)).toEqual(readFileSync(join(PLUGIN, 'hooks', 'bootstrap.md')))
   })
 
   it('carries the MIT notice and the exact upstream ref it was forked from', () => {
