@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { resolve } from 'node:path';
 import { Journal, journalDir } from './journal.mjs';
 import { guardDisabled } from './config.mjs';
 import { evaluateCall } from './evaluate.mjs';
@@ -10,17 +11,28 @@ const TIER_RANK = { allow: 0, log: 1, ask: 2, deny: 3 };
 /** Codex accepts leading blanks before a header. */
 const PATCH_HEADER = /^\*\*\* (Add File|Update File|Delete File|Move to): (.+)$/;
 const APPLY_PATCH = /(^|\/)(apply_patch|applypatch)$/;
-/** One file call per path a patch names. */
-function patchCalls(patch, cwd) {
+/** `env -C DIR apply_patch` and `sudo -D DIR apply_patch` write somewhere `segmentDirs` does not follow. */
+const MOVED_PATCH = /\b(env|sudo)\b[^;&|\n]*\s(-[A-Za-z]*[CD]|--chdir)[^;&|\n]*(apply_patch|applypatch)/;
+/** One file call per path a patch names, read from `dir` and judged against the session's `cwd`. */
+function patchCalls(patch, cwd, dir = cwd) {
     const calls = [];
     for (const line of patch.split('\n')) {
         const header = PATCH_HEADER.exec(line.trim());
-        if (header)
-            calls.push({ tool: header[1] === 'Update File' ? 'edit' : 'write', args: { file_path: header[2] }, cwd });
+        if (!header)
+            continue;
+        const path = header[2].trim();
+        const file_path = dir === cwd || path.startsWith('~') ? path : resolve(dir, path);
+        calls.push({ tool: header[1] === 'Update File' ? 'edit' : 'write', args: { file_path }, cwd });
     }
     if (calls.length === 0)
         throw new Error('apply_patch names no file');
     return calls;
+}
+/** A `cd` that `segmentDirs` does not follow: in a group, after a keyword, or with an option. */
+function hidesCd(seg) {
+    if (seg.verb === 'cd')
+        return seg.argv[1]?.startsWith('-') ?? false;
+    return seg.argv.some((word, i) => /^[({]*(cd|pushd|popd)$/.test(word) && (i === 0 || /^([({!]+|if|then|else|elif|do|while|until|builtin|command)$/.test(seg.argv[i - 1])));
 }
 function runsApplyPatch(seg) {
     const verb = seg.verb ?? '';
@@ -30,9 +42,10 @@ function runsApplyPatch(seg) {
     return (EXEC_WRAPPERS.has(name) || OPAQUE_VERBS.has(name)) && seg.argv.some((word) => APPLY_PATCH.test(word));
 }
 /** The files of every `apply_patch` a shell command runs; a patch that cannot be read throws. */
-function shellPatchCalls(command, cwd) {
+function shellPatchCalls(command, workdir, cwd) {
     const segs = unwrapSegments(parseCommand(command));
-    const dirs = segmentDirs(segs, cwd);
+    const dirs = segmentDirs(segs, workdir);
+    const moved = segs.some(hidesCd) || MOVED_PATCH.test(command.replace(/\\\n/g, ' '));
     const quotedHeredoc = /<<-?\s*['"\\]/.test(command);
     return segs.flatMap((seg, i) => {
         if (!runsApplyPatch(seg))
@@ -41,23 +54,24 @@ function shellPatchCalls(command, cwd) {
         const dir = dirs[i];
         if (patch === undefined)
             throw new Error('the patch given to apply_patch cannot be read');
-        if (dir === undefined)
+        if (dir === undefined || moved)
             throw new Error('the directory apply_patch runs in cannot be read');
-        const calls = patchCalls(patch, dir);
+        const calls = patchCalls(patch, cwd, dir);
         if (!quotedHeredoc && calls.some((c) => /[$`]/.test(c.args.file_path))) {
             throw new Error('a patch path is expanded by the shell');
         }
         return calls;
     });
 }
-function callsFor(toolName, command, cwd) {
+/** Codex sends a call's own `workdir`; the hook itself starts in the session directory, `cwd`. */
+function callsFor(toolName, command, workdir, cwd) {
     if (toolName !== 'Bash' && toolName !== 'apply_patch')
         throw new Error(`unknown tool ${toolName}`);
     if (typeof command !== 'string')
         throw new Error('hook payload carries no command');
     if (toolName === 'apply_patch')
-        return patchCalls(command, cwd);
-    return [{ tool: 'bash', args: { command }, cwd }, ...shellPatchCalls(command, cwd)];
+        return patchCalls(command, cwd, workdir);
+    return [{ tool: 'bash', args: { command }, cwd: workdir }, ...shellPatchCalls(command, workdir, cwd)];
 }
 /**
  * Evaluate one Codex PreToolUse payload. Returns deny JSON or an empty string.
@@ -74,13 +88,14 @@ export async function runCodexHook(raw, opts = {}) {
         const { classifyFn } = opts;
         const deadline = Date.now() + (opts.deadlineMs ?? 5000);
         const evaluations = [];
-        for (const call of callsFor(p.toolName, p.toolInput.command, cwd)) {
+        for (const call of callsFor(p.toolName, p.toolInput.command, cwd, opts.cwd ?? cwd)) {
             // A hook Codex times out lets the tool run, so give up first.
             if (Date.now() > deadline)
                 throw new Error('too much to check in one call; split it');
             evaluations.push(await evaluateCall(call, {
                 surface,
                 env,
+                namesFromDirs: true,
                 ...(classifyFn ? { classifyAllFn: (ctx) => [classifyFn(ctx)] } : {}),
             }));
         }

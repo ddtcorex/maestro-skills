@@ -37,6 +37,8 @@ export interface EvaluateOptions {
   /** Pre-loaded config (adapters that already read it). */
   config?: GuardConfig
   problems?: string[]
+  /** Also read `secrets` and `locked` names relative to the directories the command runs in. */
+  namesFromDirs?: boolean
   branchOfFn?: (dir: string) => string | undefined
   classifyAllFn?: (ctx: ClassifyContext) => Verdict[]
 }
@@ -85,7 +87,7 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
       branches: cfg.branches,
       secrets: cfg.secrets,
       locked: cfg.locked,
-      roots: repos,
+      roots: opts.namesFromDirs ? [...repos, ...dirs.filter((dir) => dir !== undefined)] : repos,
     },
     branchOf: opts.branchOfFn ?? branchOf,
   })

@@ -49,7 +49,7 @@ export declare function guardConfigPaths(dshHome?: string, env?: NodeJS.ProcessE
  * command that reached the guard config through `~`/`$HOME` walked past it.
  */
 export declare function pathSpellings(p: string, dshHome?: string): string[];
-/** Spellings of one configured path: absolute, ~ forms, and relative to each root. */
+/** Spellings of one configured path: absolute, ~ forms, and relative to each root (or to the entry's own folder). */
 export declare function configuredSpellings(entry: string, roots?: string[]): string[];
 /**
  * True when `text` names one of the configured paths on a whole path segment:

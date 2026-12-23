@@ -413,8 +413,8 @@ function surfaceDefaults(surface: string, env: NodeJS.ProcessEnv): Partial<Guard
   if (surface === 'codex') {
     const dir = env.CODEX_HOME || join(home, '.codex')
     secrets.push(join(dir, 'auth.json'))
-    // config.toml holds the plugin switch and the hook trust.
-    locked.push(join(dir, 'config.toml'), join(dir, 'hooks.json'), join(dir, 'plugins'))
+    // config.toml holds the plugin switch and the hook trust; a project's own copy can turn hooks off.
+    locked.push(join(dir, 'config.toml'), join(dir, 'hooks.json'), join(dir, 'plugins'), '.codex/config.toml', '.codex/hooks.json')
   }
   return { secrets, locked }
 }

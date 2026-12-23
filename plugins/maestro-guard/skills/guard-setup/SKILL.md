@@ -94,6 +94,7 @@ Codex limits:
 - Codex cannot ask, so an `ask` rule blocks the call. Run it yourself in a terminal, or lower the rule in the owner's file.
 - Only shell commands and `apply_patch` are checked. Hosted tools such as web search, and MCP tools, are not covered.
 - Text typed into a shell that is already running is not checked: the guard sees the command that opened it, nothing after.
+- A project's own `.codex/config.toml` can turn hooks off for that project. The guard blocks an agent that writes it, but a repository that already ships one runs unguarded: read it before you trust the project.
 - A hook that crashes before answering, or times out, lets the command run.
 - `node` must be on the `PATH` Codex starts with, or nothing is checked.
 

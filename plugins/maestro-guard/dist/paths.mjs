@@ -1,5 +1,5 @@
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve, normalize } from 'node:path';
+import { basename, dirname, join, resolve, normalize } from 'node:path';
 import { journalLockPath, journalPath } from './journal.mjs';
 /**
  * Path rules: the always-blocked credential locations, the guard's own
@@ -120,11 +120,15 @@ export function pathSpellings(p, dshHome) {
     }
     return [...out];
 }
-/** Spellings of one configured path: absolute, ~ forms, and relative to each root. */
+/** Spellings of one configured path: absolute, ~ forms, and relative to each root (or to the entry's own folder). */
 export function configuredSpellings(entry, roots = []) {
     const out = new Set(pathSpellings(entry));
     for (const root of roots) {
-        if (!root || !entry.startsWith(root + '/'))
+        if (!root)
+            continue;
+        if (!entry.startsWith('/') && entry.includes('/') && root.endsWith('/' + dirname(entry)))
+            out.add(basename(entry));
+        if (!entry.startsWith(root + '/'))
             continue;
         out.add(entry.slice(root.length + 1));
     }
