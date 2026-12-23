@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.2.0] - 2026-12-23
+
+### Added
+
+- `maestro-guard` ships an Antigravity `PreToolUse` hook in a root `hooks.json` for `run_command`, `read_file`, `write_file` and `edit_file`. `ask` becomes `force_ask`, and a call with no objection answers `{}`, never `allow`. `agy --dangerously-skip-permissions` approves `force_ask` by itself, so only denying rules hold in that mode. The `antigravity` surface treats `~/.config/antigravity` as a secret and locks `~/.gemini/config/{plugins.json,hooks.json,config.json,plugins}` plus a project's `.agents/hooks.json`, `.agents/plugins.json` and `.agents/plugins`. A payload it cannot read or a check past its deadline answers `deny`.
+- `maestro-lean` and `maestro-process` ship `rules/AGENTS.md` for Antigravity, byte-for-byte copies of `rules.md` and `hooks/bootstrap.md`; tests fail when a copy drifts.
+- `scripts/guard-antigravity-e2e.mjs` proves the Antigravity hook on a real `agy` binary as a manual release check, using a throwaway `HOME` and one short prompt per case.
+
 ## [7.1.0] - 2026-12-23
 
 ### Added

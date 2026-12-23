@@ -416,6 +416,19 @@ function surfaceDefaults(surface: string, env: NodeJS.ProcessEnv): Partial<Guard
     // config.toml holds the plugin switch and the hook trust; a project's own copy can turn hooks off.
     locked.push(join(dir, 'config.toml'), join(dir, 'hooks.json'), join(dir, 'plugins'), '.codex/config.toml', '.codex/hooks.json')
   }
+  if (surface === 'antigravity') {
+    secrets.push(join(home, '.config', 'antigravity'))
+    // plugins.json and the hook switches decide what loads and what runs; a project's own copy can turn hooks off.
+    locked.push(
+      join(home, '.gemini', 'config', 'plugins.json'),
+      join(home, '.gemini', 'config', 'hooks.json'),
+      join(home, '.gemini', 'config', 'config.json'),
+      join(home, '.gemini', 'config', 'plugins'),
+      '.agents/hooks.json',
+      '.agents/plugins.json',
+      '.agents/plugins',
+    )
+  }
   return { secrets, locked }
 }
 
