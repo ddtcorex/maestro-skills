@@ -330,6 +330,12 @@ function surfaceDefaults(surface, env) {
         const configDir = join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
         locked.push(join(configDir, 'opencode.jsonc'), join(configDir, 'opencode.json'), join(configDir, 'node_modules', '@ddtcorex', 'maestro-skills'));
     }
+    if (surface === 'codex') {
+        const dir = env.CODEX_HOME || join(home, '.codex');
+        secrets.push(join(dir, 'auth.json'));
+        // config.toml holds the plugin switch and the hook trust; a project's own copy can turn hooks off.
+        locked.push(join(dir, 'config.toml'), join(dir, 'hooks.json'), join(dir, 'plugins'), '.codex/config.toml', '.codex/hooks.json');
+    }
     return { secrets, locked };
 }
 /** Read one project config file as a layer, reporting untracked and invalid files. */

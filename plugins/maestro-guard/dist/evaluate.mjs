@@ -51,7 +51,7 @@ export async function evaluateCall(call, opts = {}) {
             branches: cfg.branches,
             secrets: cfg.secrets,
             locked: cfg.locked,
-            roots: repos,
+            roots: opts.namesFromDirs ? [...repos, ...dirs.filter((dir) => dir !== undefined)] : repos,
         },
         branchOf: opts.branchOfFn ?? branchOf,
     });

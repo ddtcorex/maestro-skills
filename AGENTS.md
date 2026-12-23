@@ -43,7 +43,7 @@ Describe durable outcomes in the PR description as well.
 A dual-ecosystem plugin (`maestro-skills`, npm `@ddtcorex/maestro-skills`)
 bundling the Magento 2, Govard and web framework domain skills written here,
 split into one plugin per area (`src/areas.ts`). It carries one small process area, `maestro-process` (four process skills trimmed from a third-party MIT process library, no upstream tracking, plus three loop skills written here; see its
-`THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. A second small area, `maestro-lean`, carries always-on smallest-change rules adapted from an MIT upstream (see its `THIRD-PARTY-NOTICES.md`), delivered to Claude Code by hooks and to OpenCode by the session hook, plus a `lean-review` skill. A third area, `maestro-guard`, carries the shared tool guard engine and policy, compiled to committed ESM under `plugins/maestro-guard/dist/`, a `maestro-guard` CLI (with `verify` and receipt-backed `push-unverified`), a Claude Code `PreToolUse` hook, an OpenCode permission hook and the DSH guard row (which also carries the DSH-only self-kill guard), plus a `guard-setup` skill. Distributed via self-listing marketplaces for both
+`THIRD-PARTY-NOTICES.md`; the 15-skill fork removed in v5 stays removed), so contributors may use it or their own process skills. A second small area, `maestro-lean`, carries always-on smallest-change rules adapted from an MIT upstream (see its `THIRD-PARTY-NOTICES.md`), delivered to Claude Code by hooks and to OpenCode by the session hook, plus a `lean-review` skill. A third area, `maestro-guard`, carries the shared tool guard engine and policy, compiled to committed ESM under `plugins/maestro-guard/dist/`, a `maestro-guard` CLI (with `verify` and receipt-backed `push-unverified`), a Claude Code `PreToolUse` hook, a Codex `PreToolUse` hook (`hooks/codex.json`, proven on a real binary by `scripts/guard-codex-e2e.mjs`), an OpenCode permission hook and the DSH guard row (which also carries the DSH-only self-kill guard), plus a `guard-setup` skill. Distributed via self-listing marketplaces for both
 Claude Code and Codex CLI, and as a DeepSeek Harness Cordis plugin. Application
 code lives in `src/` (the Cordis skill provider and OpenCode plugin) and in
 `plugins/maestro-guard/src/` (guard engine, CLI, hooks, DSH row); `tests/` is
@@ -293,6 +293,9 @@ files correctly?).
 # Build the guard engine (committed dist) and check it for drift
 node scripts/build-guard.mjs
 pnpm check:guard-dist
+
+# The guard on a real Codex binary (temporary HOME, mock model; skips without codex)
+node scripts/guard-codex-e2e.mjs
 
 # Validate plugin + marketplace manifest (must be run from repo root)
 claude plugin validate . --strict

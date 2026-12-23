@@ -27,6 +27,8 @@ export interface EvaluateOptions {
     /** Pre-loaded config (adapters that already read it). */
     config?: GuardConfig;
     problems?: string[];
+    /** Also read `secrets` and `locked` names relative to the directories the command runs in. */
+    namesFromDirs?: boolean;
     branchOfFn?: (dir: string) => string | undefined;
     classifyAllFn?: (ctx: ClassifyContext) => Verdict[];
 }

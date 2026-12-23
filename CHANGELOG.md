@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `maestro-guard` ships a Codex `PreToolUse` hook for shell commands and `apply_patch`, installed with `codex plugin add maestro-guard@ddtcorex` and active once trusted in `/hooks`. Codex cannot ask, so an `ask` rule blocks. The `codex` surface treats `auth.json` as a secret and locks `config.toml`, `hooks.json` and the plugin directory. It also locks a project's `.codex/config.toml` and `.codex/hooks.json`, which can turn hooks off. A call's `workdir` or a `cd` does not move the directory a patch is allowed to write in.
+
 ## [7.0.1] - 2026-12-22
 
 ### Fixed

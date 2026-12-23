@@ -6,7 +6,7 @@ compatibility: claude, codex, opencode, copilot, dsh, agy
 
 # Guard setup
 
-One guard policy and one engine cover every agent surface: Claude Code, claude-go, OpenCode and the harness row served by this plugin. The guard is a pre-call hook: it judges every rule the call matches, takes the strictest level, and denies, asks, logs or allows the call.
+One guard policy and one engine cover every agent surface: Claude Code, claude-go, OpenCode, Codex and the harness row served by this plugin. The guard is a pre-call hook: it judges every rule the call matches, takes the strictest level, and denies, asks, logs or allows the call.
 
 ## Two files, seven keys
 
@@ -77,6 +77,26 @@ maestro-guard blacklist [--config <file>] [--staged] [--suggest]
 `verify` refuses a dirty tree (untracked files included; ignored files are fine), runs the steps in order from the repository root, stops at the first failure, prints a line when each step starts and one with its time when it ends, keeps the full output in `<git common dir>/maestro-verify/last.log` and on success writes a receipt keyed by `HEAD^{tree}`. A step that changes a tracked file or moves `HEAD` fails the run; a step that outlives 30 minutes is killed. The newest 50 receipts are kept, and every worktree of the repository shares them. `verify --status` reports whether `HEAD` has a pass and exits 1 when it has none. The steps can take minutes: run `verify` in the background when the agent's shell has a shorter time limit.
 
 `blacklist` takes its words only from the owner's `blacklist`. With no words it exits 1 and says where to add them. Without `--config` it scans the tracked files of the current repository.
+
+## Codex
+
+```bash
+codex plugin marketplace add ddtcorex/maestro-skills
+codex plugin add maestro-guard@ddtcorex
+```
+
+To update, run `codex plugin marketplace upgrade ddtcorex`, then `codex plugin add maestro-guard@ddtcorex` again.
+
+Nothing is checked until the hook is trusted: open Codex, type `/hooks` and trust maestro-guard. Do it again after each update, because Codex silently skips a new or changed hook.
+
+Codex limits:
+
+- Codex cannot ask, so an `ask` rule blocks the call. Run it yourself in a terminal, or lower the rule in the owner's file.
+- Only shell commands and `apply_patch` are checked. Hosted tools such as web search, and MCP tools, are not covered.
+- Text typed into a shell that is already running is not checked: the guard sees the command that opened it, nothing after.
+- A project's own `.codex/config.toml` can turn hooks off for that project. The guard blocks an agent that writes it, but a repository that already ships one runs unguarded: read it before you trust the project.
+- A hook that crashes before answering, or times out, lets the command run.
+- `node` must be on the `PATH` Codex starts with, or nothing is checked.
 
 ## Limits
 
