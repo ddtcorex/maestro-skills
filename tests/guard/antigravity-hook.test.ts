@@ -125,6 +125,23 @@ describe('Antigravity guard hook', () => {
     expect(JSON.parse(out).decision).toBe('deny')
   })
 
+  it('does not journal after the deadline', async () => {
+    const t = await setup()
+    const slow = (() => {
+      const end = Date.now() + 50
+      while (Date.now() < end) {
+        // busy-wait like a slow synchronous check
+      }
+      return { ruleId: '', tier: 'allow', target: '' } as Verdict
+    }) as (ctx: ClassifyContext) => Verdict
+    const out = await runAntigravityHook(
+      JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'echo ok' } }, cwd: t.dir }),
+      { env: t.env, deadlineMs: 1, classifyFn: slow },
+    )
+    expect(JSON.parse(out).decision).toBe('deny')
+    expect(await t.journal()).toEqual([])
+  })
+
   it('does nothing when the guard is disabled', async () => {
     const t = await setup()
     const out = await runAntigravityHook('{ not json', { env: { ...t.env, MAESTRO_GUARD_DISABLED: '1' } })

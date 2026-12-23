@@ -73,14 +73,13 @@ function callFor(p: AntigravityPayload, fallbackCwd: string): GuardCall {
   }
 }
 
-async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
-  const deadline = Date.now() + ms
+async function withDeadline<T>(work: Promise<T>, deadline: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined
   try {
     const result = await Promise.race([
       work,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('guard deadline exceeded')), ms)
+        timer = setTimeout(() => reject(new Error('guard deadline exceeded')), Math.max(0, deadline - Date.now()))
       }),
     ])
     // A synchronous check blocks the timer, so the deadline is also checked after it returns.
@@ -91,16 +90,21 @@ async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-async function failClosed(env: NodeJS.ProcessEnv, e: unknown): Promise<string> {
+/** Margin kept for process exit; a second journal write this close to the deadline can time the hook out. */
+const JOURNAL_MARGIN_MS = 500
+
+async function failClosed(env: NodeJS.ProcessEnv, e: unknown, journalIt: boolean): Promise<string> {
   const message = (e as Error)?.message ?? String(e)
-  try {
-    const journal = new Journal({ dir: journalDir(env) })
-    await journal.append({
-      surface: SURFACE, tool: 'unknown', rule: 'contract-mismatch', tier: 'deny', target: 'PreToolUse',
-      outcome: 'denied', note: message,
-    })
-  } catch {
-    // Best effort: the deny below is the contract, the journal is secondary.
+  if (journalIt) {
+    try {
+      const journal = new Journal({ dir: journalDir(env) })
+      await journal.append({
+        surface: SURFACE, tool: 'unknown', rule: 'contract-mismatch', tier: 'deny', target: 'PreToolUse',
+        outcome: 'denied', note: message,
+      })
+    } catch {
+      // Best effort: the deny below is the contract, the journal is secondary.
+    }
   }
   return decision('deny', `contract-mismatch :: ${redact(message)}`)
 }
@@ -136,10 +140,11 @@ async function evaluate(raw: string, opts: AntigravityHookOptions, env: NodeJS.P
 export async function runAntigravityHook(raw: string, opts: AntigravityHookOptions = {}): Promise<string> {
   const env = opts.env ?? process.env
   if (guardDisabled(env)) return '{}\n'
+  const deadline = Date.now() + (opts.deadlineMs ?? 5000)
   try {
-    return await withDeadline(evaluate(raw, opts, env), opts.deadlineMs ?? 5000)
+    return await withDeadline(evaluate(raw, opts, env), deadline)
   } catch (e) {
-    return failClosed(env, e)
+    return failClosed(env, e, Date.now() + JOURNAL_MARGIN_MS < deadline)
   }
 }
 

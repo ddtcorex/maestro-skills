@@ -60,14 +60,13 @@ function callFor(p, fallbackCwd) {
             throw new Error(`unknown tool ${p.toolName}`);
     }
 }
-async function withDeadline(work, ms) {
-    const deadline = Date.now() + ms;
+async function withDeadline(work, deadline) {
     let timer;
     try {
         const result = await Promise.race([
             work,
             new Promise((_, reject) => {
-                timer = setTimeout(() => reject(new Error('guard deadline exceeded')), ms);
+                timer = setTimeout(() => reject(new Error('guard deadline exceeded')), Math.max(0, deadline - Date.now()));
             }),
         ]);
         // A synchronous check blocks the timer, so the deadline is also checked after it returns.
@@ -80,17 +79,21 @@ async function withDeadline(work, ms) {
             clearTimeout(timer);
     }
 }
-async function failClosed(env, e) {
+/** Margin kept for process exit; a second journal write this close to the deadline can time the hook out. */
+const JOURNAL_MARGIN_MS = 500;
+async function failClosed(env, e, journalIt) {
     const message = e?.message ?? String(e);
-    try {
-        const journal = new Journal({ dir: journalDir(env) });
-        await journal.append({
-            surface: SURFACE, tool: 'unknown', rule: 'contract-mismatch', tier: 'deny', target: 'PreToolUse',
-            outcome: 'denied', note: message,
-        });
-    }
-    catch {
-        // Best effort: the deny below is the contract, the journal is secondary.
+    if (journalIt) {
+        try {
+            const journal = new Journal({ dir: journalDir(env) });
+            await journal.append({
+                surface: SURFACE, tool: 'unknown', rule: 'contract-mismatch', tier: 'deny', target: 'PreToolUse',
+                outcome: 'denied', note: message,
+            });
+        }
+        catch {
+            // Best effort: the deny below is the contract, the journal is secondary.
+        }
     }
     return decision('deny', `contract-mismatch :: ${redact(message)}`);
 }
@@ -127,11 +130,12 @@ export async function runAntigravityHook(raw, opts = {}) {
     const env = opts.env ?? process.env;
     if (guardDisabled(env))
         return '{}\n';
+    const deadline = Date.now() + (opts.deadlineMs ?? 5000);
     try {
-        return await withDeadline(evaluate(raw, opts, env), opts.deadlineMs ?? 5000);
+        return await withDeadline(evaluate(raw, opts, env), deadline);
     }
     catch (e) {
-        return failClosed(env, e);
+        return failClosed(env, e, Date.now() + JOURNAL_MARGIN_MS < deadline);
     }
 }
 runHookMain(import.meta.url, (raw) => runAntigravityHook(raw, { env: process.env, cwd: process.cwd() }));
