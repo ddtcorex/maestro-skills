@@ -3,7 +3,7 @@ export type AskOutcome = 'granted' | 'rejected' | 'cancelled' | 'unavailable' | 
 export interface JournalEntry {
     ts: string;
     session?: string;
-    /** The agent surface that made the decision (`dsh`, `claude`, `claude-go`, `opencode`). */
+    /** The agent surface that made the decision (`dsh`, `claude`, `claude-go`, `opencode`, `codex`). */
     surface?: string;
     tool: string;
     rule: string;
