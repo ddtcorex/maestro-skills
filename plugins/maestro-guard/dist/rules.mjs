@@ -1,5 +1,6 @@
+import { basename, join, resolve } from 'node:path';
 import { parseCommand, unwrapSegments, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
-import { isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.mjs';
+import { expandHome, isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.mjs';
 /**
  * The closed set of rule ids the classifier can emit (the empty id is the
  * allow verdict, deliberately not listed — there is no allow "rule").
@@ -516,7 +517,49 @@ function writesSurface(argv, names) {
         if (argv.slice(start).some((_, k) => isMutationWord(argv, start + k, names)))
             return true;
     }
+    return redirectsInto(argv, names);
+}
+/** True when a write redirection's target is a path {@link names} matches. */
+function redirectsInto(argv, names) {
     return argv.some((word, i) => WRITE_REDIRECT.test(word) && i + 1 < argv.length && names(argv[i + 1]));
+}
+/** `cp` options that change neither which operand is the destination nor what is created there. */
+const PLAIN_COPY_FLAG = /^(?:-[abdfinpruvxHLPRT]+|--(?:archive|recursive|force|no-clobber|update|verbose|preserve|dereference|no-dereference)(?:=.*)?)$/;
+const SEPARATORS = new Set(['|', '||', '&', '&&', ';', '\n']);
+/**
+ * True when this segment is a `cp` that provably only READS the locked paths it
+ * names: `cp <locked> /tmp/backup/`. Anything unproven stays an edit: another
+ * option (`-t` moves the destination, `-l`/`-s` leave a link that writes through),
+ * a destination that is relative or holds an expansion, and one that is, contains
+ * or would receive a locked path.
+ *
+ * shortcut: a relative destination is still denied, because a `cd` in a subshell
+ * is not followed; resolve it once `segmentDirs` follows those.
+ */
+function copiesOut(argv, locked, roots) {
+    if (baseName(argv[0]) !== 'cp')
+        return false;
+    const words = SEPARATORS.has(argv[argv.length - 1]) ? argv.slice(1, -1) : argv.slice(1);
+    const operands = [];
+    for (let i = 0; i < words.length; i++) {
+        const word = words[i];
+        if (WRITE_REDIRECT.test(word))
+            i++;
+        else if (/^\d*>&[\d-]+$/.test(word) || PLAIN_COPY_FLAG.test(word))
+            continue;
+        else if (/^-|^\d*[<>&]/.test(word))
+            return false;
+        else
+            operands.push(word);
+    }
+    const destination = expandHome(operands.pop() ?? '');
+    if (operands.length === 0 || !destination.startsWith('/') || /[$`*?{[]/.test(destination))
+        return false;
+    const target = resolve(destination);
+    if (locked.some((entry) => entry.startsWith(target === '/' ? target : `${target}/`)))
+        return false;
+    return ![target, ...operands.map((source) => join(target, basename(source)))]
+        .some((path) => matchesConfiguredPath(path, locked, roots));
 }
 /**
  * True when the verb leading `argv` writes a path {@link names} matches.
@@ -840,7 +883,9 @@ export function classifyAll(ctx) {
     if (WRITE_FILE_TOOLS.has(tool) && path && touchesGuardConfig(path)) {
         out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration write' } });
     }
-    if (segs.some((seg, i) => mutatesGuardPath(seg, namesGuardPath, pipedFromGuardPath(i)))) {
+    if (segs.some((seg, i) => copiesOut(seg.argv, settings.locked, roots)
+        ? redirectsInto(seg.argv, namesGuardPath)
+        : mutatesGuardPath(seg, namesGuardPath, pipedFromGuardPath(i)))) {
         out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration access' } });
     }
     if (FILE_TOOLS.has(tool)) {

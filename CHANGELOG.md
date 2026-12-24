@@ -5,6 +5,7 @@
 ### Fixed
 
 - `read-secret` covers `. FILE` and the files that `grep`, `egrep`, `fgrep`, `rg`, `sed` and `awk` are given. A secret path in the pattern or program is still text and does not ask.
+- Copying a file out of a `locked` path (`cp -p ~/.claude/plugins/x.json /tmp/backup/`) is a read and is no longer denied. A `cp` whose destination is locked, relative or unreadable, or that links instead of copying, is still denied.
 
 ## [7.2.0] - 2026-12-23
 

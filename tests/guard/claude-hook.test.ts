@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runClaudeHook } from '../../plugins/maestro-guard/src/claude-hook.js'
@@ -142,5 +142,40 @@ describe('Claude Code guard hook', () => {
     // string made Claude Code run nothing usable and let the call through.
     expect(group.hooks[0].command).toBe('node')
     expect(group.hooks[0].args).toEqual(['${CLAUDE_PLUGIN_ROOT}/dist/claude-hook.mjs'])
+  })
+})
+
+describe('copying a locked file out', () => {
+  const PLUGINS = '~/.claude-go/plugins'
+  const decide = async (command: string): Promise<string> => {
+    const dir = await tempDir()
+    const env = await envWithUser(dir)
+    const out = await runClaudeHook(JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: dir }), { env })
+    return out === '' ? 'allow' : JSON.parse(out).hookSpecificOutput.permissionDecision
+  }
+
+  it.each([
+    `S=/tmp/backup; mkdir -p $S/bak; cp -p ${PLUGINS}/installed_plugins.json $S/bak/\nfor p in a b; do timeout 60 claude plugin update $p 2>&1 | tail -1; done`,
+    `cp ${PLUGINS}/installed_plugins.json /tmp/backup.json 2>/dev/null`,
+    `cp -r --preserve=mode ${PLUGINS} "$HOME/backup/"`,
+  ])('allows %s', async (command) => {
+    expect(await decide(command)).toBe('allow')
+  })
+
+  it.each([
+    ['into a locked directory', `cp /tmp/x.json ${PLUGINS}/`],
+    ['from one locked place to another', `cp ${PLUGINS}/a.json ~/.claude/plugins/a.json`],
+    ['onto a locked name inside an open directory', `cp -r ${PLUGINS} ~/.claude/`],
+    ['through a dot-dot path', `cp ${PLUGINS}/a.json /tmp/../${homedir()}/.claude/plugins/`],
+    ['a glob into the parent of a locked file', 'cp ~/.claude-go/plugins/../setting* ~/.claude'],
+    ['to a relative destination', `cd ~/.claude && cp ${PLUGINS}/../settings.json .; cp ${PLUGINS}/a.json .`],
+    ['to a destination the guard cannot read', `cp ${PLUGINS}/a.json "$(cat /tmp/where)"`],
+    ['with the destination in a flag', `cp -t ~/.claude/plugins ${PLUGINS}/a.json /tmp/b.json`],
+    ['as a hard link, which stays writable', `cp -l ${PLUGINS}/a.json /tmp/a.json`],
+    ['with xargs adding the destination', `echo ~/.claude/plugins | xargs cp ${PLUGINS}/a.json /tmp/b.json`],
+    ['with a redirection into a locked file', `cp ${PLUGINS}/a.json /tmp/a.json > ${PLUGINS}/b.json`],
+    ['as a move', `mv ${PLUGINS}/a.json /tmp/a.json`],
+  ])('denies a copy %s', async (_name, command) => {
+    expect(await decide(command)).toBe('deny')
   })
 })
