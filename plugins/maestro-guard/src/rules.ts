@@ -724,11 +724,90 @@ function scriptSegments(seg: Segment): Segment[] {
   return out
 }
 
+/** The options of a verb whose first operand is a pattern or program and whose other operands are files. */
+interface ReaderOptions {
+  /** Short options that take a value which is neither the program nor a file. */
+  values: string
+  longValues: readonly string[]
+  /** Long spellings of `-e`: the program itself, so every operand is a file. */
+  program: readonly string[]
+}
+
+const GREP_OPTIONS: ReaderOptions = {
+  values: 'ABCmdD',
+  longValues: [
+    '--after-context', '--before-context', '--context', '--max-count', '--directories', '--devices',
+    '--include', '--exclude', '--exclude-dir', '--label',
+  ],
+  program: ['--regexp'],
+}
+
+const FILE_READERS = new Map<string, ReaderOptions>([
+  ['grep', GREP_OPTIONS],
+  ['egrep', GREP_OPTIONS],
+  ['fgrep', GREP_OPTIONS],
+  ['rg', {
+    values: 'ABCmdgtTjMrE',
+    longValues: [
+      '--after-context', '--before-context', '--context', '--max-count', '--max-depth', '--max-columns',
+      '--glob', '--iglob', '--type', '--type-not', '--type-add', '--threads', '--replace', '--encoding', '--sort',
+    ],
+    program: ['--regexp'],
+  }],
+  ['sed', { values: 'l', longValues: ['--line-length'], program: ['--expression'] }],
+  ['awk', { values: 'Fv', longValues: ['--field-separator', '--assign'], program: ['--source'] }],
+])
+
+/**
+ * The words that name a file for a {@link FILE_READERS} verb: every operand after
+ * the pattern or program, a `-f` program file and a redirection target. An option
+ * in no table is read as valueless, which can only turn a mention into an ask.
+ *
+ * shortcut: a file named inside the program (`sed 'r FILE'`, awk `getline`) is
+ * not seen; reading it needs a parser for that language.
+ */
+function filesRead(words: string[], options: ReaderOptions): string[] {
+  const files: string[] = []
+  const operands: string[] = []
+  let programGiven = false
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]
+    if (word === '--') {
+      operands.push(...words.slice(i + 1))
+      break
+    }
+    if (word === '<<<') {
+      i++ // a here-string is text
+    } else if (word.startsWith('--')) {
+      const cut = word.indexOf('=')
+      const name = cut === -1 ? word : word.slice(0, cut)
+      const isFile = name === '--file'
+      const isProgram = options.program.includes(name)
+      if (!isFile && !isProgram && !options.longValues.includes(name)) continue
+      const value = cut === -1 ? words[++i] : word.slice(cut + 1)
+      programGiven ||= isFile || isProgram
+      if (isFile && value !== undefined) files.push(value)
+    } else if (word.startsWith('-') && word !== '-') {
+      const at = [...word].findIndex((c, k) => k > 0 && (c === 'e' || c === 'f' || options.values.includes(c)))
+      if (at === -1) continue
+      const value = at + 1 < word.length ? word.slice(at + 1) : words[++i]
+      programGiven ||= word[at] === 'e' || word[at] === 'f'
+      if (word[at] === 'f' && value !== undefined) files.push(value)
+    } else {
+      operands.push(word)
+    }
+  }
+  return [...files, ...(programGiven ? operands : operands.slice(1))]
+}
+
 /**
  * The `read-secret` decision for ONE parsed segment. Two tables decide it, and
  * both read the segment's own verb:
  *
- * - a MENTION verb (`grep`, `ls`, `printf`, `find`, …) only scans or prints its
+ * - a {@link FILE_READERS} verb (`grep`, `sed`, `awk`, …) prints the files it is
+ *   given, so a protected path is an access as a file operand and a mention in
+ *   the pattern or program ({@link filesRead});
+ * - any other MENTION verb (`ls`, `printf`, `find`, …) only scans or prints its
  *   arguments, so a protected path in its argv is a mention, never an access;
  * - otherwise the segment's argv must hold BOTH an access verb and a protected
  *   path.
@@ -755,10 +834,12 @@ function scriptSegments(seg: Segment): Segment[] {
  */
 function isAccess(seg: Segment, secrets: string[], roots: string[] = []): boolean {
   const verb = baseName(seg.verb)
+  const namesSecret = (text: string) => isBlockedPath(text) || matchesConfiguredPath(text, secrets, roots)
+  const reader = verb === undefined ? undefined : FILE_READERS.get(verb)
+  if (reader !== undefined) return filesRead(seg.argv.slice(1), reader).some(namesSecret)
   if (verb !== undefined && MENTION_VERBS.has(verb)) return false
-  const argvSurface = seg.argv.join(' ')
-  if (!isBlockedPath(argvSurface) && !matchesConfiguredPath(argvSurface, secrets, roots)) return false
-  return seg.ambiguous || (verb !== undefined && ACCESS_VERBS.test(verb))
+  if (!namesSecret(seg.argv.join(' '))) return false
+  return seg.ambiguous || (verb !== undefined && (ACCESS_VERBS.test(verb) || SOURCE_VERBS.has(verb)))
 }
 
 /**

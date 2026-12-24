@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `read-secret` covers `. FILE` and the files that `grep`, `egrep`, `fgrep`, `rg`, `sed` and `awk` are given. A secret path in the pattern or program is still text and does not ask.
+
 ## [7.2.0] - 2026-12-23
 
 ### Added
