@@ -5,9 +5,13 @@
 ### Fixed
 
 - `read-secret` covers `. FILE` and the files that `grep`, `egrep`, `fgrep`, `rg`, `sed` and `awk` are given. A secret path in the pattern or program is still text and does not ask.
-- Copying a file out of a `locked` path (`cp -p ~/.claude/plugins/x.json /tmp/backup/`) is a read and is no longer denied. A `cp` whose destination is locked, relative or unreadable, or that links instead of copying, is still denied.
+- Copying a file out of a `locked` path (`cp -p ~/.claude/plugins/x.json /tmp/backup/`) is a read and is no longer denied. A `cp` whose destination is locked or unreadable, or that links instead of copying, is still denied.
 - `locked` denies a write behind shell syntax: after `if`, `then`, `else`, `do`, `!`, `{`, `(`, a `case` pattern, a function header or a `V=1` assignment. The first word used to be read as the command, so `if true; then rm -f ~/.claude/plugins/x; fi` was allowed.
 - `locked` denies `cp`, `mv`, `ln`, `install`, `rsync` and `scp` when a source keeps a locked name in the destination directory (`cp /tmp/settings.json ~/.claude/`). Copying another file there is still allowed.
+- `locked` denies a write inside `$(...)`, backticks, `<(...)` or an unquoted heredoc. Text in single quotes or a quoted heredoc is still text.
+- `locked` denies removing or moving a directory above a locked path (`rm -rf ~/.claude`, `mv ~/.claude /tmp/old`, `rm -rf ~/.claude/*`).
+- `locked` reads a relative path from the directory the command runs in (`cd ~/.claude && rm -f settings.json`), and forgets a `cd` where its group, pipe or `bash -c` ends. `cp` out of a locked path to a relative destination is now a read when that directory is known.
+- `locked` denies a `curl` or `wget` download that lands on a locked name: `wget -P DIR`, `curl -O --output-dir DIR`, a download into the current directory, and clustered flags such as `wget -qO FILE` and `curl -sSLo FILE`.
 
 ## [7.2.0] - 2026-12-23
 

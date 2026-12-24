@@ -166,6 +166,18 @@ export declare function unwrapSegments(segs: Segment[], depth?: number): Segment
  * through `ambiguous`, which asks.
  */
 export declare function commandsAfterSyntax(seg: Segment): Segment[];
+/** The command lines a segment runs through a substitution, in its words or in a heredoc the shell expands. */
+export declare function substitutedCommands(seg: Segment): string[];
+/**
+ * The directory each command of `segs` runs in, one entry per segment that
+ * `unwrap` returns. Unlike `segmentDirs` it follows a `cd` behind shell syntax or
+ * options and forgets it where its `( … )`, `$( … )`, pipe or `bash -c` ends.
+ * Only the `locked` rule reads this.
+ *
+ * shortcut: a `cd` in a branch that may not run (`a || cd b`, `if …; then cd b; fi`)
+ * is taken as run; tell the branches apart if that ever denies wrongly.
+ */
+export declare function commandDirs(segs: Segment[], cwd: string | undefined, unwrap?: (seg: Segment) => Segment[]): Array<string | undefined>;
 /**
  * Collapse quoted spans — text inside quotes is data (echo/printf/script
  * bodies), not argv.

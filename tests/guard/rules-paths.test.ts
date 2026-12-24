@@ -583,4 +583,171 @@ describe('locked sees a write its first word or its destination hides', () => {
   ])('allows a copy that lands elsewhere: %s', (command) => {
     expect(verdict(command).tier).toBe('allow')
   })
+
+  it.each([
+    'echo $(rm -f ~/.claude/plugins/x)',
+    'X=$(rm -f ~/.claude/plugins/x)',
+    'echo "done: $(rm -f ~/.claude/plugins/x)"',
+    'echo `rm -f ~/.claude/plugins/x`',
+    'echo $(true; echo "$(rm -f ~/.claude/plugins/x)")',
+    'echo "$(echo ")"; rm -f ~/.claude/plugins/x)"',
+    'cat <(rm -f ~/.claude/plugins/x)',
+    'echo $(rm -rf ~/.claude)',
+    'cat <<EOF\n$(rm -f ~/.claude/plugins/x)\nEOF',
+    'bash -c "echo \\$(rm -f ~/.claude/plugins/x)"',
+  ])('denies a write inside a command substitution: %s', (command) => {
+    expect(verdict(command)).toMatchObject(denied)
+  })
+
+  it.each([
+    'echo "$(cat ~/.claude/settings.json)"',
+    'X=$(cp ~/.claude/settings.json /tmp/backup/)',
+    "echo '$(rm -f ~/.claude/plugins/x)'",
+    'echo "\\$(rm -f ~/.claude/plugins/x)"',
+    "cat <<'EOF'\n$(rm -f ~/.claude/plugins/x)\nEOF",
+    // A quoted heredoc is text, whatever quotes and parentheses it holds.
+    "gh pr create --body \"$(cat <<'EOF'\ndon't) run `rm -f ~/.claude/plugins/x`\nor $(rm -rf ~/.claude)\nEOF\n)\"",
+    'echo $((1 + 2)) ~/.claude/settings.json',
+  ])('allows a read or a text in or around a substitution: %s', (command) => {
+    expect(verdict(command).tier).toBe('allow')
+  })
+
+  it.each([
+    'rm -rf ~/.claude',
+    'rm -r -f "$HOME/.claude/"',
+    'rm --recursive ~/.claude',
+    'rm -rf ~',
+    'rm -rf ~/.claude/*',
+    'rm -f ~/.claude/*',
+    'sudo rm -rf ~/.claude',
+    'timeout 5 rm -rf ~/.claude',
+    '(rm -rf ~/.claude)',
+    'mv ~/.claude /tmp/old',
+    'mv ~/.claude/* /tmp/old/',
+    'mv -t /tmp/old ~/.claude',
+  ])('denies removing or moving a parent of a locked path: %s', (command) => {
+    expect(verdict(command)).toMatchObject(denied)
+  })
+
+  it.each([
+    'rm -rf ~/.claude/cache',
+    'rm -rf ~/.claude-old',
+    'rm -rf /tmp/.claude',
+    'rm -rf .git',
+    'mv /tmp/notes ~/.claude',
+    'mv ~/.claude/notes.md /tmp/',
+    'cp -r ~/.claude /tmp/backup',
+    'ls ~/.claude',
+    'echo rm -rf ~/.claude',
+    'git commit -m "rm -rf ~/.claude"',
+  ])('allows a removal or a mention beside a locked path: %s', (command) => {
+    expect(verdict(command).tier).toBe('allow')
+  })
+
+  it.each([
+    'cd ~/.claude && rm -f settings.json',
+    'cd "$HOME/.claude" && rm -f ./settings.json',
+    'cd -P ~/.claude; rm -f settings.json',
+    'cd && rm -f .claude/settings.json',
+    'cd ~ && rm -rf .claude',
+    'cd ~/.claude && rm -rf *',
+    'cd ~/.claude/agents && rm -f ../settings.json',
+    'cd ~/.claude && cd plugins && rm -f x',
+    'cd ~/.claude && cp /tmp/settings.json .',
+    'cd ~/.claude && cp /tmp/a settings.json',
+    'cd ~/.claude && cp -t . /tmp/settings.json',
+    'cd ~/.claude && cp --target-directory=. /tmp/settings.json',
+    'cd ~/.claude && mv settings.json old.json',
+    'cd ~/.claude && echo x > settings.json',
+    'cd ~/.claude && echo x | tee settings.json',
+    'cd ~/.claude && sed -i s/a/b/ settings.json',
+    'cd ~/.claude && dd if=/tmp/x of=settings.json',
+    'cd ~/.claude && timeout 5 rm -f settings.json',
+    'cd ~/.claude && bash -c "rm -f settings.json"',
+    'cd ~/.claude && if true; then rm -f settings.json; fi',
+    'if cd ~/.claude; then rm -f settings.json; fi',
+    '(cd ~/.claude && rm -f settings.json)',
+    '(cd /tmp); cd ~/.claude; (cd /tmp); rm -f settings.json',
+    'bash -c "cd ~/.claude && rm -f settings.json"',
+    'X=$(cd ~/.claude && rm -f settings.json)',
+    'echo "$(cd ~/.claude; rm -f settings.json)"',
+    'pushd ~/.claude && rm -f settings.json',
+  ])('denies a write relative to the directory it runs in: %s', (command) => {
+    expect(verdict(command)).toMatchObject(denied)
+  })
+
+  it('denies a relative write from a session that is already in the directory', () => {
+    const at = classify({ tool: 'bash', args: { command: 'rm -f settings.json' }, cwd: join(home, '.claude'), settings: lockedSettings })
+    expect(at).toMatchObject(denied)
+  })
+
+  it.each([
+    'rm -f settings.json',
+    'cd ~/.claude && cat settings.json',
+    'cd ~/.claude && rm -f notes.md',
+    'cd ~/.claude && rm -f /tmp/settings.json',
+    'cd ~/.claude && cp settings.json /tmp/backup/',
+    'cd ~/.claude && cp settings.json settings.json.bak',
+    'cd ~/.claude && rsync -a /tmp/notes/ . --exclude settings.json',
+    'cd ~/.claude && git commit -m settings.json',
+    'cd ~/.claude && cd /tmp && rm -f settings.json',
+    'cd ~/.claude; cd - ; rm -f settings.json',
+    '(cd ~/.claude && ls); rm -f settings.json',
+    'X=$(cd ~/.claude && ls); rm -f settings.json',
+    'bash -c "cd ~/.claude"; rm -f settings.json',
+    'cd ~/.claude | rm -f settings.json',
+    'cd ~/.claude; echo $(cd /tmp; rm -f settings.json)',
+    // In a locked directory every relative word would be locked: only operands count.
+    'cd ~/.claude/plugins && rm -f /tmp/x',
+    'cd ~/.claude/plugins && sed -i s/a/b/ /tmp/x',
+    'cd ~/.claude/plugins && perl -pi -e s/a/b/ /tmp/x',
+    'cd ~/.claude/plugins && chmod 644 /tmp/x',
+    'cd ~/.claude/plugins && install -m 644 /tmp/a /tmp/b',
+    'cd ~/.claude/plugins && timeout 5 rm -f /tmp/x',
+    'cd ~/.claude/plugins && find /tmp -name x -exec rm {} +',
+    'cd ~/.claude/plugins && scp -P 22 host:notes.md /tmp/',
+    'cp -r plugins/. ~/.claude/',
+  ])('allows a relative word that is not a locked target: %s', (command) => {
+    expect(verdict(command).tier).toBe('allow')
+  })
+
+  it.each([
+    'wget -P ~/.claude/ https://example.invalid/settings.json',
+    'wget -qP ~/.claude https://example.invalid/settings.json',
+    'wget -P~/.claude https://example.invalid/settings.json',
+    'wget --directory-prefix=~/.claude https://example.invalid/settings.json',
+    'cd ~/.claude && wget https://example.invalid/settings.json',
+    'wget -qO ~/.claude/settings.json https://example.invalid/x',
+    'curl -O --output-dir ~/.claude https://example.invalid/settings.json',
+    'curl -sSLO --output-dir ~/.claude https://example.invalid/settings.json?v=1',
+    'curl --remote-name --output-dir ~/.claude https://example.invalid/settings.json',
+    'curl --output-dir ~/.claude -o settings.json https://example.invalid/x',
+    'curl -sSLo ~/.claude/settings.json https://example.invalid/x',
+    'cd ~/.claude && curl -O https://example.invalid/settings.json',
+    'cd ~/.claude && curl -o settings.json https://example.invalid/x',
+    'timeout 5 wget -P ~/.claude https://example.invalid/settings.json',
+  ])('denies a download that lands on a locked name: %s', (command) => {
+    expect(verdict(command)).toMatchObject(denied)
+  })
+
+  it.each([
+    'wget -P ~/.claude/ https://example.invalid/notes.md',
+    'wget -P /tmp https://example.invalid/settings.json',
+    'cd ~/.claude && wget -qO- https://example.invalid/settings.json',
+    'cd ~/.claude && wget -O /tmp/x https://example.invalid/settings.json',
+    'curl --output-dir ~/.claude https://example.invalid/settings.json',
+    'cd ~/.claude && curl -s https://example.invalid/settings.json',
+    'cd ~/.claude && curl -H O https://example.invalid/settings.json',
+    'curl -O --output-dir ~/.claude https://example.invalid/notes.md',
+    'curl -T ~/.claude/settings.json https://example.invalid/upload',
+  ])('allows a download that lands elsewhere: %s', (command) => {
+    expect(verdict(command).tier).toBe('allow')
+  })
+
+  it.each(['cp /tmp/x/* ~/.claude/', 'cp -r /tmp/x/. ~/.claude/'])(
+    'leaves a copy whose names only the disk knows allowed (documented limit): %s',
+    (command) => {
+      expect(verdict(command).tier).toBe('allow')
+    },
+  )
 })

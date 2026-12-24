@@ -1,5 +1,5 @@
 import { basename, join, normalize, resolve } from 'node:path';
-import { parseCommand, unwrapSegments, commandsAfterSyntax, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
+import { parseCommand, unwrapSegments, commandsAfterSyntax, commandDirs, substitutedCommands, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
 import { expandHome, isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.mjs';
 /**
  * The closed set of rule ids the classifier can emit (the empty id is the
@@ -91,12 +91,12 @@ const MUTATION_VERBS = new Set([
 /**
  * Verbs that write ONLY in their write shape, and whose other forms read the very
  * path they name. A bare membership in {@link MUTATION_VERBS} made every read form
- * of these an unappealable deny (`curl -I <journal>`, `wget -O - <journal>`,
- * `rsync --list-only <journal> /tmp/`, `vi -R <journal>`), which contradicts the
- * denial tier's own contract that a read falls through; {@link writesByShape}
- * decides each one from its flags and operands.
+ * of these an unappealable deny (`rsync --list-only <journal> /tmp/`,
+ * `vi -R <journal>`), which contradicts the denial tier's own contract that a read
+ * falls through; {@link writesByShape} decides each one from its flags and operands.
+ * `curl` and `wget` are read by {@link downloadTargets}.
  */
-const SHAPE_WRITERS = new Set(['curl', 'wget', 'rsync', 'scp', 'vi', 'vim', 'nano']);
+const SHAPE_WRITERS = new Set(['rsync', 'scp', 'vi', 'vim', 'nano']);
 /** The read-only forms of the shape writers, per verb (`-v` means Ex mode in vim). */
 const READ_ONLY_FLAGS = {
     vi: new Set(['-R', '-M', '--readonly']),
@@ -453,7 +453,7 @@ const ALLOW = (target) => ({ ruleId: '', tier: 'allow', target });
  * read (`tail -n 5 <journal>`, `cat <profile package.json>`) even though the
  * guard's own deny text tells the agent to "see the guard journal".
  *
- * An edit is a mutation the segment can PROVE, in any of five shapes:
+ * An edit is a mutation the segment can PROVE, in any of six shapes:
  *
  * - the segment's own verb is a mutating verb ({@link MUTATION_VERBS}) or an
  *   in-place editor ({@link IN_PLACE_EDITORS} with {@link IN_PLACE_FLAG});
@@ -465,7 +465,9 @@ const ALLOW = (target) => ({ ruleId: '', tier: 'allow', target });
  * - a mutation sits in a `-c` script handed to a shell, one level deeper when a
  *   `find` action flag is what hands it over (`find … -exec bash -c "rm …" +`);
  * - a redirection ({@link WRITE_REDIRECT}) whose TARGET is a guard path;
- * - a copy into a directory where a source's name makes a guard path ({@link landsOn}).
+ * - a copy or a download into a directory where a source's name makes a guard path
+ *   ({@link landsOn}, {@link downloadTargets});
+ * - the removal or move of a directory that holds a guard path ({@link takesParent}).
  *
  * Every surface is `argv`, where quotes are already gone and their content kept,
  * so a quoted path cannot hide a mutation — and where a quoted MENTION
@@ -486,14 +488,15 @@ const ALLOW = (target) => ({ ruleId: '', tier: 'allow', target });
  * The deny tier therefore covers the mutation shapes the parser can prove; see the
  * module's `rawSurface` note for the same choice on shape rules.
  */
-function mutatesGuardPath(seg, names, pipedFromGuardPath, depth = 0) {
-    if (writesSurface(seg.argv, names))
+function mutatesGuardPath(seg, locked, dir, pipedFromGuardPath, depth = 0) {
+    const { names } = locked;
+    if (writesSurface(seg.argv, locked, dir))
         return true;
     if (depth < 2) {
-        for (const script of scriptSegments(seg)) {
-            if (mutatesGuardPath(script, names, pipedFromGuardPath, depth + 1))
-                return true;
-        }
+        const scripts = scriptSegments(seg);
+        const dirs = commandDirs(scripts, dir);
+        if (scripts.some((script, i) => mutatesGuardPath(fromDir(script, dirs[i]), locked, dirs[i], pipedFromGuardPath, depth + 1)))
+            return true;
     }
     // An OPAQUE verb runs whatever its arguments say, and xargs takes its target
     // from the segment PIPED into it (`echo <journal> | xargs rm -f`), where the
@@ -507,10 +510,27 @@ function mutatesGuardPath(seg, names, pipedFromGuardPath, depth = 0) {
         !ignoresPipedInput(seg.argv, verb) &&
         seg.argv.some((_, i) => isMutationWord(seg.argv, i, names)));
 }
-/** True when ONE token list proves an edit of a path {@link names} matches. */
-function writesSurface(argv, names) {
+/**
+ * True when `path` is a directory above an entry, or everything in one (`<dir>/*`).
+ *
+ * An entry relative to any repository (`.git/maestro-verify`) has no parent here:
+ * denying `rm -rf .git` in a throwaway clone would protect nothing.
+ */
+function holdsLocked(path, entries) {
+    const dir = expandHome(`${path.replace(GROUP_END, '').replace(/\/\*$/, '')}/`);
+    if (!dir.startsWith('/') || /[$`*?{[]/.test(dir))
+        return false;
+    const parent = resolve(dir);
+    return entries.some((entry) => expandHome(entry).startsWith(parent === '/' ? parent : `${parent}/`));
+}
+/** True when ONE token list proves an edit of a locked path; `dir` is where it runs. */
+function writesSurface(argv, { names, holds }, dir) {
     const named = argv.some(names);
-    const writesAt = (i) => landsOn(argv.slice(i), names) || (named && isMutationWord(argv, i, names));
+    const writesAt = (i) => {
+        const run = argv.slice(i);
+        return landsOn(run, names) || downloadTargets(run, dir).some(names) || takesParent(run, holds)
+            || (named && isMutationWord(argv, i, names));
+    };
     if (writesAt(0))
         return true;
     for (const start of descendantStarts(argv, baseName(argv[0] ?? ''))) {
@@ -519,8 +539,8 @@ function writesSurface(argv, names) {
     }
     return redirectsInto(argv, names);
 }
-/** The options of a copying verb that consume a value, so the value is not read as an operand. */
-const COPY_VALUE_OPTIONS = new Map([
+/** The options of a verb that consume a value, so the value is not read as an operand. */
+const VALUE_OPTIONS = new Map([
     ['cp', { short: 'St', long: ['--suffix'] }],
     ['mv', { short: 'St', long: ['--suffix'] }],
     ['ln', { short: 'St', long: ['--suffix'] }],
@@ -536,8 +556,76 @@ const COPY_VALUE_OPTIONS = new Map([
                 '--block-size', '--rsync-path', '--password-file', '--info', '--debug', '--remote-option',
             ],
         }],
+    ['truncate', { short: 'rs', long: ['--reference', '--size'] }],
+    ['shred', { short: 'ns', long: ['--iterations', '--size', '--random-source'] }],
+    ['sed', { short: 'efl', long: ['--expression', '--file', '--line-length'] }],
+    ['perl', { short: 'eEIMm', long: [] }],
+    ['vim', { short: 'cSsuUT', long: ['--cmd'] }],
+]);
+/** The verbs whose `-t DIR` names the destination. */
+const TARGET_DIRECTORY_VERBS = new Set(['cp', 'mv', 'ln', 'install']);
+/** The verbs whose first operand is a mode, an owner or a program, unless the option gives it. */
+const LEADING_VALUE = new Map([
+    ['chmod', /^--reference/],
+    ['chown', /^--reference/],
+    ['sed', /^-[A-Za-z]*[ef]|^--(?:expression|file)/],
+    ['perl', /^-[A-Za-z]*[eE]/],
 ]);
 const REMOTE_PREFIX = /^[^/]*:/;
+/** The words of the command `argv` leads that name a path, without option values and redirections. */
+function operandsOf(argv) {
+    const verb = baseName(argv[0]) ?? '';
+    const options = VALUE_OPTIONS.get(verb);
+    const targets = TARGET_DIRECTORY_VERBS.has(verb);
+    const given = LEADING_VALUE.get(verb);
+    let leading = given !== undefined && !argv.some((word) => given.test(word));
+    const out = [];
+    for (let i = 1; i < argv.length; i++) {
+        const word = argv[i];
+        if (SEPARATORS.has(word) || word === '+' || word === ')' || word === '{}')
+            continue;
+        if (/^\d*[<>&]/.test(word)) {
+            if (!/&[\d-]+$/.test(word))
+                i++; // the next word is the redirection's file
+        }
+        else if (word.startsWith('--')) {
+            const [name] = word.split('=', 1);
+            const directory = targets && name.length > 2 && '--target-directory'.startsWith(name);
+            if (!directory && !options?.long.includes(name))
+                continue;
+            const attached = name !== word;
+            if (!attached)
+                i++;
+            if (directory && i < argv.length)
+                out.push({ index: i, start: attached ? name.length + 1 : 0, directory });
+        }
+        else if (word.startsWith('-') && word !== '-') {
+            // What follows `-i` of an in-place editor is a backup suffix, not more options.
+            const flags = IN_PLACE_EDITORS.has(verb) ? word.replace(/i.*/, '') : word;
+            const at = [...flags].findIndex((c, k) => k > 0 && options?.short.includes(c));
+            if (at === -1)
+                continue;
+            const attached = at + 1 < word.length;
+            if (!attached)
+                i++;
+            if (targets && word[at] === 't' && i < argv.length)
+                out.push({ index: i, start: attached ? at + 1 : 0, directory: true });
+        }
+        else if (leading)
+            leading = false;
+        else
+            out.push({ index: i, start: 0, directory: false });
+    }
+    return out;
+}
+/** The sources and the destination of a copying command. */
+function copyOf(argv) {
+    const all = operandsOf(argv);
+    const text = ({ index, start }) => argv[index].slice(start);
+    const sources = all.filter((o) => !o.directory).map(text);
+    const directory = all.filter((o) => o.directory).map(text).pop();
+    return { into: (directory ?? sources.pop() ?? '').replace(GROUP_END, ''), sources };
+}
 /**
  * True when `argv` copies a source into a directory where the source's own name
  * makes a path {@link names} matches: `cp /tmp/settings.json <dir>` writes
@@ -549,51 +637,155 @@ const REMOTE_PREFIX = /^[^/]*:/;
  */
 function landsOn(argv, names) {
     const verb = baseName(argv[0]) ?? '';
-    const options = COPY_VALUE_OPTIONS.get(verb);
-    if (options === undefined)
-        return false;
     const remote = verb === 'scp' || verb === 'rsync';
-    const operands = [];
-    let directory;
-    for (let i = 1; i < argv.length; i++) {
-        const word = argv[i];
-        if (SEPARATORS.has(word) || word === '+' || word === ')')
-            continue;
-        if (/^\d*[<>&]/.test(word)) {
-            if (!/&[\d-]+$/.test(word))
-                i++; // the next word is the redirection's file
-        }
-        else if (word.startsWith('--')) {
-            const [name] = word.split('=', 1);
-            const isTarget = !remote && name.length > 2 && '--target-directory'.startsWith(name);
-            if (!isTarget && !options.long.includes(name))
-                continue;
-            const value = name === word ? argv[++i] : word.slice(name.length + 1);
-            if (isTarget)
-                directory = value;
-        }
-        else if (word.startsWith('-') && word !== '-') {
-            const at = [...word].findIndex((c, k) => k > 0 && options.short.includes(c));
-            if (at === -1)
-                continue;
-            const value = at + 1 < word.length ? word.slice(at + 1) : argv[++i];
-            if (word[at] === 't')
-                directory = value;
-        }
-        else {
-            operands.push(word);
-        }
-    }
-    const into = (directory ?? operands.pop() ?? '').replace(GROUP_END, '');
+    if (!remote && !TARGET_DIRECTORY_VERBS.has(verb))
+        return false;
+    const { sources, into } = copyOf(argv);
     if (into === '' || (remote && REMOTE_PREFIX.test(into)))
         return false;
-    return operands.some((source) => {
+    return sources.some((source) => {
         // `rsync dir/ <dest>` copies what the directory holds, not the directory.
         if (verb === 'rsync' && source.endsWith('/'))
             return false;
         const name = basename(remote ? source.replace(REMOTE_PREFIX, '') : source);
         return names(join(normalize(expandHome(into)), name));
     });
+}
+/** True when `argv` removes or moves away a directory that holds a locked path. */
+function takesParent(argv, holds) {
+    const verb = baseName(argv[0]);
+    if (verb === 'mv')
+        return copyOf(argv).sources.some(holds);
+    if (verb !== 'rm')
+        return false;
+    const recursive = argv.some((word) => /^-[A-Za-z]*[rR]|^--recursive$/.test(word));
+    return operandsOf(argv).some(({ index }) => (recursive || /\/\*\)*$/.test(argv[index])) && holds(argv[index]));
+}
+/** The options of a downloader: which take a value, and which of those name what it writes. */
+const DOWNLOADERS = new Map([
+    ['curl', {
+            short: 'AbcCdDeEFhHKmoPQrtTuUwxXyYz',
+            long: ['--output', '--output-dir', '--header', '--user-agent', '--data', '--user', '--request', '--url', '--referer', '--cookie'],
+            file: ['-o', '--output'],
+            directory: ['--output-dir'],
+        }],
+    ['wget', {
+            short: 'aABDeiIlOoPQRtTUwX',
+            long: ['--output-document', '--directory-prefix', '--header', '--user-agent', '--output-file', '--tries', '--timeout'],
+            file: ['-O', '--output-document'],
+            directory: ['-P', '--directory-prefix'],
+        }],
+]);
+/**
+ * The files a `curl` or `wget` that leads `argv` writes, as far as the command
+ * spells them: an output option, or the name at the end of each URL when the
+ * download keeps it. A name the server sends (`curl -J`, a redirect) is not seen.
+ */
+function downloadTargets(argv, dir) {
+    const verb = baseName(argv[0]) ?? '';
+    const options = DOWNLOADERS.get(verb);
+    if (options === undefined)
+        return [];
+    const files = [];
+    const urls = [];
+    let into = '';
+    let keepsName = verb === 'wget';
+    for (let i = 1; i < argv.length; i++) {
+        const word = argv[i];
+        if (SEPARATORS.has(word) || word === '+' || word === ')')
+            continue;
+        if (/^\d*[<>&]/.test(word)) {
+            if (!/&[\d-]+$/.test(word))
+                i++;
+            continue;
+        }
+        if (!word.startsWith('-') || word === '-') {
+            urls.push(word);
+            continue;
+        }
+        let name = word.split('=', 1)[0];
+        let value;
+        if (word.startsWith('--')) {
+            if (/^--remote-name(?:-all)?$/.test(word))
+                keepsName = true;
+            if (name !== word)
+                value = word.slice(name.length + 1);
+            else if (options.long.includes(name))
+                value = argv[++i];
+        }
+        else {
+            const at = [...word].findIndex((c, k) => k > 0 && options.short.includes(c));
+            const flags = at === -1 ? word : word.slice(0, at);
+            if (verb === 'curl' && flags.includes('O'))
+                keepsName = true;
+            if (at === -1)
+                continue;
+            name = `-${word[at]}`;
+            value = at + 1 < word.length ? word.slice(at + 1) : argv[++i];
+        }
+        if (value === undefined)
+            continue;
+        if (options.file.includes(name))
+            files.push(value);
+        else if (options.directory.includes(name))
+            into = value.replace(GROUP_END, '');
+    }
+    const inDir = (path) => {
+        const expanded = expandHome(path);
+        return expanded.startsWith('/') || dir === undefined ? expanded : join(dir, expanded);
+    };
+    // `wget -O` ignores `-P`; `curl -o` is relative to `--output-dir`.
+    const written = files.filter((file) => file !== '-').map((file) => inDir(verb === 'curl' && into !== '' && !expandHome(file).startsWith('/') ? join(expandHome(into), file) : file));
+    if (!keepsName || (verb === 'wget' && files.length > 0))
+        return written;
+    return [...written, ...urls.map((url) => inDir(join(expandHome(into), basename(url.replace(/[?#].*/, '')))))];
+}
+/** A word that is a path relative to the working directory, as far as its text tells. */
+function isRelative(word) {
+    return word !== '' && !/^[-/~]|[$`]/.test(word) && !SEPARATORS.has(word);
+}
+/**
+ * `seg` with the relative paths it writes spelled from `dir`, so `rm settings.json`
+ * after a `cd` is judged like `rm <dir>/settings.json`.
+ *
+ * Only the operands of a writing verb and the targets of a redirection are spelled
+ * out: in a locked directory any other relative word, such as the verb itself or a
+ * `sed` program, would read as a locked path.
+ */
+function fromDir(seg, dir) {
+    if (dir === undefined)
+        return seg;
+    const { argv } = seg;
+    const spelled = [...argv];
+    const spell = (path) => {
+        if (!isRelative(path))
+            return path;
+        // The ending decides what a copy means: `dir/` and `dir/.` are its contents.
+        const ending = /(?:^|\/)\.$/.test(path) ? '/.' : path.endsWith('/') ? '/' : '';
+        return resolve(dir, path) + ending;
+    };
+    argv.forEach((word, i) => {
+        if (WRITE_REDIRECT.test(word) && i + 1 < argv.length)
+            spelled[i + 1] = spell(argv[i + 1]);
+    });
+    const writes = (word) => {
+        const verb = baseName(word) ?? '';
+        return MUTATION_VERBS.has(verb) || IN_PLACE_EDITORS.has(verb) || SHAPE_WRITERS.has(verb);
+    };
+    const starts = [0, ...descendantStarts(argv, baseName(argv[0]))];
+    const at = writes(argv[0] ?? '') ? 0 : argv.findIndex((word, i) => i >= (starts[1] ?? argv.length) && writes(word));
+    if (at === -1)
+        return { ...seg, argv: spelled };
+    const verb = baseName(argv[at]);
+    for (const { index, start } of operandsOf(argv.slice(at))) {
+        const word = argv[at + index];
+        const from = verb === 'dd' ? word.indexOf('=') + 1 : start;
+        const path = word.slice(from);
+        if ((verb === 'scp' || verb === 'rsync') && REMOTE_PREFIX.test(path))
+            continue;
+        spelled[at + index] = word.slice(0, from) + spell(path);
+    }
+    return { ...seg, argv: spelled };
 }
 /** True when a write redirection's target is a path {@link names} matches. */
 function redirectsInto(argv, names) {
@@ -608,11 +800,8 @@ const GROUP_END = /\)+$/;
  * True when this segment is a `cp` that provably only READS the locked paths it
  * names: `cp <locked> /tmp/backup/`. Anything unproven stays an edit: another
  * option (`-t` moves the destination, `-l`/`-s` leave a link that writes through),
- * a destination that is relative or holds an expansion, and one that is, contains
- * or would receive a locked path.
- *
- * shortcut: a relative destination is still denied, because a `cd` in a subshell
- * is not followed; resolve it once `segmentDirs` follows those.
+ * a destination that holds an expansion or is relative to an unknown directory,
+ * and one that is, contains or would receive a locked path.
  */
 function copiesOut(argv, locked, roots) {
     if (baseName(argv[0]) !== 'cp')
@@ -643,9 +832,8 @@ function copiesOut(argv, locked, roots) {
  * True when the verb leading `argv` writes a path {@link names} matches.
  *
  * A mutating verb always does; an in-place editor does when its flag is present;
- * a {@link SHAPE_WRITERS} member only in the form that writes (`curl -o <path>`,
- * `wget -O <path>`, a `rsync`/`scp` DESTINATION, an editor without its read-only
- * switch).
+ * a {@link SHAPE_WRITERS} member only in the form that writes (a `rsync`/`scp`
+ * DESTINATION, an editor without its read-only switch).
  */
 function writesOwnTarget(verb, argv, names) {
     if (MUTATION_VERBS.has(verb))
@@ -664,7 +852,7 @@ function isMutationWord(argv, i, names) {
 /**
  * The write shape of a {@link SHAPE_WRITERS} verb, read from the command it leads
  * (`tail[0]` is the verb itself). Reads are decided here rather than by the verb
- * alone: `curl -I`, `wget -O -`, `rsync --list-only <path> <dir>`, `scp host:<path>
+ * alone: `rsync --list-only <path> <dir>`, `scp host:<path>
 > /tmp/`, `vi -R` and `nano -v` all name a guard path without writing it.
  */
 function writesByShape(verb, tail, names) {
@@ -674,10 +862,6 @@ function writesByShape(verb, tail, names) {
         end--;
     const words = tail.slice(1, end);
     switch (verb) {
-        case 'curl':
-            return outputFlagTargets(words, ['-o', '--output'], names);
-        case 'wget':
-            return outputFlagTargets(words, ['-O', '--output-document'], names);
         case 'rsync':
         case 'scp': {
             // The destination is every operand but the FIRST: a guard path in source
@@ -698,28 +882,6 @@ function writesByShape(verb, tail, names) {
         default:
             return false;
     }
-}
-/** True when an output flag's value is a guard path (`-o <path>`, `-o<path>`, `--output=<path>`). */
-function outputFlagTargets(words, flags, names) {
-    for (let i = 0; i < words.length; i++) {
-        const flag = words[i] ?? '';
-        const long = flags.find((f) => f.startsWith('--') && flag.startsWith(`${f}=`));
-        if (long !== undefined) {
-            if (names(flag.slice(long.length + 1)))
-                return true;
-            continue;
-        }
-        if (!flags.includes(flag)) {
-            const short = flags.find((f) => !f.startsWith('--') && flag.startsWith(f) && flag.length > f.length);
-            if (short !== undefined && names(flag.slice(short.length)))
-                return true;
-            continue;
-        }
-        const next = words[i + 1];
-        if (next !== undefined && names(next))
-            return true;
-    }
-    return false;
 }
 /**
  * The argv index a DESCENDANT command can start at, over exactly the verbs whose
@@ -937,19 +1099,21 @@ export function classifyAll(ctx) {
     const touchesGuardConfig = (text) => matchesConfiguredPathTarget(text, cwd, settings.locked, roots);
     // Parsed once and shared: the tamper check and the rule loop judge the same
     // segments, wrappers already removed.
-    const segs = command !== undefined ? unwrapSegments(parseCommand(command)) : [];
+    const parsed = command !== undefined ? parseCommand(command) : [];
+    const segs = unwrapSegments(parsed);
     // An OPAQUE verb's target may arrive from the segment PIPED into it
     // (`echo <journal> | xargs rm -f`), so the tamper check needs to know whether a
     // guard path was named upstream AND carried here. The parser keeps the operator
     // as the previous segment's last token, so `&&`/`;`/`||` cannot borrow a path.
     const namesGuardPath = (text) => matchesConfiguredPath(text, settings.locked, roots);
-    const pipedFromGuardPath = (i) => {
+    const locked = { names: namesGuardPath, holds: (path) => holdsLocked(path, settings.locked) };
+    const pipedFromGuardPath = (list, i) => {
         // Walk LEFT while the chain is still one pipeline: the operator carrying a
         // segment's stdout is kept as its last argv token, so the first segment in that
         // chain to name a guard path proves the path reaches this one — however many
         // pass-through commands (`tee`, `grep`, `sort`) sit between them.
         for (let k = i - 1; k >= 0; k--) {
-            const prev = segs[k];
+            const prev = list[k];
             if (prev === undefined || prev.argv[prev.argv.length - 1] !== '|')
                 return false;
             if (prev.argv.some(namesGuardPath))
@@ -957,13 +1121,25 @@ export function classifyAll(ctx) {
         }
         return false;
     };
+    const editsLocked = (parts, start) => {
+        const list = unwrapSegments(parts);
+        const dirs = commandDirs(parts, start, (seg) => unwrapSegments([seg]));
+        return list.some((seg, i) => {
+            const runs = commandsAfterSyntax(seg);
+            const runDirs = commandDirs(runs, dirs[i]);
+            return runs.some((written, k) => {
+                const run = fromDir(written, runDirs[k]);
+                return copiesOut(run.argv, settings.locked, roots)
+                    ? redirectsInto(run.argv, namesGuardPath)
+                    : mutatesGuardPath(run, locked, runDirs[k], pipedFromGuardPath(list, i));
+            }) || substitutedCommands(seg).some((body) => editsLocked(parseCommand(body), dirs[i]));
+        });
+    };
     // locked — highest priority, never approvable, scoped to EDITS (above).
     if (WRITE_FILE_TOOLS.has(tool) && path && touchesGuardConfig(path)) {
         out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration write' } });
     }
-    if (segs.some((seg, i) => commandsAfterSyntax(seg).some((run) => copiesOut(run.argv, settings.locked, roots)
-        ? redirectsInto(run.argv, namesGuardPath)
-        : mutatesGuardPath(run, namesGuardPath, pipedFromGuardPath(i))))) {
+    if (editsLocked(parsed, cwd)) {
         out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration access' } });
     }
     if (FILE_TOOLS.has(tool)) {

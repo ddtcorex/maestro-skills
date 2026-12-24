@@ -55,6 +55,7 @@
 
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { expandHome } from './paths.js'
 
 /** How many shell-wrapper levels `parseCommand` will descend before giving up. */
 export const MAX_WRAP_DEPTH = 3
@@ -1159,6 +1160,152 @@ export function commandsAfterSyntax(seg: Segment): Segment[] {
   }
   if (i === 0 && !opened) return [seg]
   return unwrapSegment(rebuild(seg, toks.slice(i), true), 0)
+}
+
+/** The words that open a heredoc, and its delimiter: `<<EOF`, `<<-'EOF'`. */
+const HEREDOC_START = /<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([\w.-]+))/y
+
+/**
+ * Index of the `)` that closes a substitution whose body starts at `from`, or the
+ * end of the text. Quotes, comments, nested groups and heredoc bodies are skipped:
+ * an apostrophe or a `)` in a heredoc does not end the body.
+ */
+function closingParen(text: string, from: number): number {
+  let depth = 1
+  let double = false
+  let heredocs: { delim: string; tabs: boolean }[] = []
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]
+    if (c === '\\') i++
+    else if (c === '"') double = !double
+    else if (c === '$' && text[i + 1] === '(') i = closingParen(text, i + 2)
+    else if (double) continue
+    else if (c === "'") {
+      const end = text.indexOf("'", i + 1)
+      if (end === -1) return text.length
+      i = end
+    } else if (c === '#' && /[\s;(]/.test(text[i - 1])) {
+      const end = text.indexOf('\n', i)
+      if (end === -1) return text.length
+      i = end - 1
+    } else if (c === '<' && text.startsWith('<<<', i)) i += 2
+    else if (c === '<' && text[i + 1] === '<') {
+      HEREDOC_START.lastIndex = i
+      const start = HEREDOC_START.exec(text)
+      if (start === null) continue
+      heredocs.push({ delim: start[2] ?? start[3] ?? start[4], tabs: start[1] === '-' })
+      i += start[0].length - 1
+    } else if (c === '\n' && heredocs.length > 0) {
+      let next = i + 1
+      for (const { delim, tabs } of heredocs) next = readHeredocBody(text, next, delim, tabs).next
+      heredocs = []
+      i = next - 1
+    } else if (c === '(') depth++
+    else if (c === ')' && --depth === 0) return i
+  }
+  return text.length
+}
+
+interface ShellGroups {
+  /** What each outermost `$(...)`, `<(...)`, `>(...)` or backtick pair runs. */
+  bodies: string[]
+  /** The body of a `$(` that a later segment closes: `$(cd X` of `$(cd X; rm Y)`. */
+  unclosed?: string
+  /** `(` that start a group of their own, a `$(` left open included, and `)`. */
+  opens: number
+  closes: number
+}
+
+/** The substitutions and parentheses of one segment's text; `heredoc` text has no quotes. */
+function shellGroups(text: string, heredoc = false): ShellGroups {
+  const out: ShellGroups = { bodies: [], opens: 0, closes: 0 }
+  let double = heredoc
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '\\') i++
+    else if (c === '"' && !heredoc) double = !double
+    else if (c === "'" && !double) {
+      const end = text.indexOf("'", i + 1)
+      if (end === -1) break
+      i = end
+    } else if (c === '`') {
+      let end = i + 1
+      while (end < text.length && text[end] !== '`') end += text[end] === '\\' ? 2 : 1
+      out.bodies.push(text.slice(i + 1, end).replace(/\\([$`\\])/g, '$1'))
+      i = end
+    } else if (text[i + 1] === '(' && (c === '$' || (!double && (c === '<' || c === '>')))) {
+      const end = closingParen(text, i + 2)
+      const body = text.slice(i + 2, end)
+      out.bodies.push(body)
+      if (end === text.length) {
+        out.unclosed = body
+        out.opens += 1 + shellGroups(body).opens
+      }
+      i = end
+    } else if (c === '(' && !double) out.opens++
+    else if (c === ')' && !double) out.closes++
+  }
+  return out
+}
+
+/** The command lines a segment runs through a substitution, in its words or in a heredoc the shell expands. */
+export function substitutedCommands(seg: Segment): string[] {
+  const { bodies } = shellGroups(seg.raw)
+  if (seg.heredoc === undefined) return bodies
+  const delimiters = tokenize(seg.raw).filter((t) => t.heredocQuoted !== undefined)
+  if (delimiters.some((t) => t.heredocQuoted)) return bodies
+  return [...bodies, ...shellGroups(seg.heredoc, true).bodies]
+}
+
+/** The directory after `run`: moved by `cd`, `undefined` when it cannot be read. */
+function directoryAfter(run: Segment | undefined, dir: string | undefined): string | undefined {
+  const verb = commandBase(run?.verb ?? '')
+  if (verb === 'popd') return undefined
+  if (run === undefined || (verb !== 'cd' && verb !== 'pushd')) return dir
+  const words = segmentTokens(run).slice(1).filter((t) => t.kind === 'word').map((t) => t.text)
+  const target = words.find((w) => w === '-' || !/^[-+]/.test(w))
+  if (target === undefined) return verb === 'cd' && words.length === 0 ? homedir() : undefined
+  const path = expandHome(`${target}/`)
+  if (target === '-' || /[$`*?]/.test(path)) return undefined
+  if (path.startsWith('/')) return resolve(path)
+  return dir === undefined ? undefined : resolve(dir, path)
+}
+
+/** The command a segment ends in, inside a `$(` it leaves open. */
+function lastCommand(seg: Segment): Segment | undefined {
+  const { unclosed } = shellGroups(seg.raw)
+  if (unclosed === undefined) return commandsAfterSyntax(seg).pop()
+  const inner = parseCommand(unclosed).pop()
+  return inner && lastCommand(inner)
+}
+
+/**
+ * The directory each command of `segs` runs in, one entry per segment that
+ * `unwrap` returns. Unlike `segmentDirs` it follows a `cd` behind shell syntax or
+ * options and forgets it where its `( … )`, `$( … )`, pipe or `bash -c` ends.
+ * Only the `locked` rule reads this.
+ *
+ * shortcut: a `cd` in a branch that may not run (`a || cd b`, `if …; then cd b; fi`)
+ * is taken as run; tell the branches apart if that ever denies wrongly.
+ */
+export function commandDirs(
+  segs: Segment[],
+  cwd: string | undefined,
+  unwrap: (seg: Segment) => Segment[] = (seg) => [seg],
+): Array<string | undefined> {
+  let dir = cwd
+  const outer: Array<string | undefined> = []
+  return segs.flatMap((seg) => {
+    const { opens, closes } = shellGroups(seg.raw)
+    const runs = unwrap(seg)
+    const wrapped = runs[0] !== seg && runs[0]?.wrappedBy !== undefined
+    const dirs = wrapped ? commandDirs(runs, dir) : runs.map(() => dir)
+    for (let i = 0; i < opens; i++) outer.push(dir)
+    const operator = seg.argv[seg.argv.length - 1]
+    if (!wrapped && operator !== '|' && operator !== '&') dir = directoryAfter(lastCommand(runs[0] ?? seg), dir)
+    for (let i = 0; i < closes && outer.length > 0; i++) dir = outer.pop()
+    return dirs
+  })
 }
 
 /* ------------------------------------------------------------------ *
