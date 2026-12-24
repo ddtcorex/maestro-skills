@@ -1,5 +1,5 @@
-import { basename, join, resolve } from 'node:path';
-import { parseCommand, unwrapSegments, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
+import { basename, join, normalize, resolve } from 'node:path';
+import { parseCommand, unwrapSegments, commandsAfterSyntax, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
 import { expandHome, isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.mjs';
 /**
  * The closed set of rule ids the classifier can emit (the empty id is the
@@ -453,7 +453,7 @@ const ALLOW = (target) => ({ ruleId: '', tier: 'allow', target });
  * read (`tail -n 5 <journal>`, `cat <profile package.json>`) even though the
  * guard's own deny text tells the agent to "see the guard journal".
  *
- * An edit is a mutation the segment can PROVE, in any of four shapes:
+ * An edit is a mutation the segment can PROVE, in any of five shapes:
  *
  * - the segment's own verb is a mutating verb ({@link MUTATION_VERBS}) or an
  *   in-place editor ({@link IN_PLACE_EDITORS} with {@link IN_PLACE_FLAG});
@@ -464,7 +464,8 @@ const ALLOW = (target) => ({ ruleId: '', tier: 'allow', target });
  *   an allow on a wipe of the guard's own journal;
  * - a mutation sits in a `-c` script handed to a shell, one level deeper when a
  *   `find` action flag is what hands it over (`find … -exec bash -c "rm …" +`);
- * - a redirection ({@link WRITE_REDIRECT}) whose TARGET is a guard path.
+ * - a redirection ({@link WRITE_REDIRECT}) whose TARGET is a guard path;
+ * - a copy into a directory where a source's name makes a guard path ({@link landsOn}).
  *
  * Every surface is `argv`, where quotes are already gone and their content kept,
  * so a quoted path cannot hide a mutation — and where a quoted MENTION
@@ -508,16 +509,91 @@ function mutatesGuardPath(seg, names, pipedFromGuardPath, depth = 0) {
 }
 /** True when ONE token list proves an edit of a path {@link names} matches. */
 function writesSurface(argv, names) {
-    if (!argv.some(names))
-        return false;
-    const verb = baseName(argv[0] ?? '');
-    if (verb !== undefined && writesOwnTarget(verb, argv, names))
+    const named = argv.some(names);
+    const writesAt = (i) => landsOn(argv.slice(i), names) || (named && isMutationWord(argv, i, names));
+    if (writesAt(0))
         return true;
-    for (const start of descendantStarts(argv, verb)) {
-        if (argv.slice(start).some((_, k) => isMutationWord(argv, start + k, names)))
+    for (const start of descendantStarts(argv, baseName(argv[0] ?? ''))) {
+        if (argv.slice(start).some((_, k) => writesAt(start + k)))
             return true;
     }
     return redirectsInto(argv, names);
+}
+/** The options of a copying verb that consume a value, so the value is not read as an operand. */
+const COPY_VALUE_OPTIONS = new Map([
+    ['cp', { short: 'St', long: ['--suffix'] }],
+    ['mv', { short: 'St', long: ['--suffix'] }],
+    ['ln', { short: 'St', long: ['--suffix'] }],
+    ['install', { short: 'Stmog', long: ['--suffix', '--mode', '--owner', '--group', '--strip-program'] }],
+    ['scp', { short: 'ciDFJloPSX', long: [] }],
+    ['rsync', {
+            short: 'efTBM@',
+            long: [
+                '--rsh', '--filter', '--exclude', '--include', '--exclude-from', '--include-from', '--files-from',
+                '--chmod', '--chown', '--usermap', '--groupmap', '--suffix', '--backup-dir', '--partial-dir', '--temp-dir',
+                '--compare-dest', '--copy-dest', '--link-dest', '--log-file', '--log-file-format', '--out-format',
+                '--bwlimit', '--timeout', '--contimeout', '--port', '--max-size', '--min-size', '--max-delete',
+                '--block-size', '--rsync-path', '--password-file', '--info', '--debug', '--remote-option',
+            ],
+        }],
+]);
+const REMOTE_PREFIX = /^[^/]*:/;
+/**
+ * True when `argv` copies a source into a directory where the source's own name
+ * makes a path {@link names} matches: `cp /tmp/settings.json <dir>` writes
+ * `<dir>/settings.json` without ever naming it.
+ *
+ * shortcut: only a name the command spells out is seen. A glob, a variable or
+ * the contents of a copied directory may land on a locked name unseen; reading
+ * those needs the file system.
+ */
+function landsOn(argv, names) {
+    const verb = baseName(argv[0]) ?? '';
+    const options = COPY_VALUE_OPTIONS.get(verb);
+    if (options === undefined)
+        return false;
+    const remote = verb === 'scp' || verb === 'rsync';
+    const operands = [];
+    let directory;
+    for (let i = 1; i < argv.length; i++) {
+        const word = argv[i];
+        if (SEPARATORS.has(word) || word === '+' || word === ')')
+            continue;
+        if (/^\d*[<>&]/.test(word)) {
+            if (!/&[\d-]+$/.test(word))
+                i++; // the next word is the redirection's file
+        }
+        else if (word.startsWith('--')) {
+            const [name] = word.split('=', 1);
+            const isTarget = !remote && name.length > 2 && '--target-directory'.startsWith(name);
+            if (!isTarget && !options.long.includes(name))
+                continue;
+            const value = name === word ? argv[++i] : word.slice(name.length + 1);
+            if (isTarget)
+                directory = value;
+        }
+        else if (word.startsWith('-') && word !== '-') {
+            const at = [...word].findIndex((c, k) => k > 0 && options.short.includes(c));
+            if (at === -1)
+                continue;
+            const value = at + 1 < word.length ? word.slice(at + 1) : argv[++i];
+            if (word[at] === 't')
+                directory = value;
+        }
+        else {
+            operands.push(word);
+        }
+    }
+    const into = (directory ?? operands.pop() ?? '').replace(GROUP_END, '');
+    if (into === '' || (remote && REMOTE_PREFIX.test(into)))
+        return false;
+    return operands.some((source) => {
+        // `rsync dir/ <dest>` copies what the directory holds, not the directory.
+        if (verb === 'rsync' && source.endsWith('/'))
+            return false;
+        const name = basename(remote ? source.replace(REMOTE_PREFIX, '') : source);
+        return names(join(normalize(expandHome(into)), name));
+    });
 }
 /** True when a write redirection's target is a path {@link names} matches. */
 function redirectsInto(argv, names) {
@@ -526,6 +602,8 @@ function redirectsInto(argv, names) {
 /** `cp` options that change neither which operand is the destination nor what is created there. */
 const PLAIN_COPY_FLAG = /^(?:-[abdfinpruvxHLPRT]+|--(?:archive|recursive|force|no-clobber|update|verbose|preserve|dereference|no-dereference)(?:=.*)?)$/;
 const SEPARATORS = new Set(['|', '||', '&', '&&', ';', '\n']);
+/** The `)` a subshell leaves on its last word: `(cp a <dir>)`. */
+const GROUP_END = /\)+$/;
 /**
  * True when this segment is a `cp` that provably only READS the locked paths it
  * names: `cp <locked> /tmp/backup/`. Anything unproven stays an edit: another
@@ -552,7 +630,7 @@ function copiesOut(argv, locked, roots) {
         else
             operands.push(word);
     }
-    const destination = expandHome(operands.pop() ?? '');
+    const destination = expandHome((operands.pop() ?? '').replace(GROUP_END, ''));
     if (operands.length === 0 || !destination.startsWith('/') || /[$`*?{[]/.test(destination))
         return false;
     const target = resolve(destination);
@@ -714,7 +792,7 @@ function scriptSegments(seg) {
         const runner = baseName(seg.argv[i - 1] ?? '');
         if (runner === undefined || (!SHELL_VERBS.has(runner) && !EXEC_WRAPPERS.has(runner)))
             continue;
-        out.push(...parseCommand(seg.argv[i + 1]));
+        out.push(...parseCommand(seg.argv[i + 1]).flatMap(commandsAfterSyntax));
     }
     return out;
 }
@@ -883,9 +961,9 @@ export function classifyAll(ctx) {
     if (WRITE_FILE_TOOLS.has(tool) && path && touchesGuardConfig(path)) {
         out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration write' } });
     }
-    if (segs.some((seg, i) => copiesOut(seg.argv, settings.locked, roots)
-        ? redirectsInto(seg.argv, namesGuardPath)
-        : mutatesGuardPath(seg, namesGuardPath, pipedFromGuardPath(i)))) {
+    if (segs.some((seg, i) => commandsAfterSyntax(seg).some((run) => copiesOut(run.argv, settings.locked, roots)
+        ? redirectsInto(run.argv, namesGuardPath)
+        : mutatesGuardPath(run, namesGuardPath, pipedFromGuardPath(i))))) {
         out.push({ ruleId: 'locked', tier: 'deny', target, detail: { reason: 'guard configuration access' } });
     }
     if (FILE_TOOLS.has(tool)) {

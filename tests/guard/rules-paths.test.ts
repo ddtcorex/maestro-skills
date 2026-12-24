@@ -484,3 +484,103 @@ describe('locked recognizes the ~ / $HOME spellings of a guard path', () => {
     expect(runReal('bash', { command: `tail -n 5 ~/${journalRel}` }).tier).toBe('allow')
   })
 })
+
+describe('locked sees a write its first word or its destination hides', () => {
+  const home = homedir()
+  const lockedSettings = {
+    branches: ['master'],
+    secrets: [],
+    locked: [join(home, '.claude/settings.json'), join(home, '.claude/plugins'), '.git/maestro-verify'],
+  }
+  const verdict = (command: string) =>
+    classify({ tool: 'bash', args: { command }, cwd: '/repo', settings: lockedSettings })
+  const denied = { ruleId: 'locked', tier: 'deny' }
+
+  it.each([
+    'if true; then rm -f ~/.claude/plugins/x; fi',
+    'if rm -f ~/.claude/plugins/x; then :; fi',
+    'if false; then :; else rm -f ~/.claude/plugins/x; fi',
+    'for i in 1; do rm -f ~/.claude/plugins/x; done',
+    'while ! rm -f ~/.claude/plugins/x; do :; done',
+    '{ rm -f ~/.claude/plugins/x; }',
+    '(rm -f ~/.claude/plugins/x)',
+    '( rm -f ~/.claude/plugins/x )',
+    'if true; then (rm -f ~/.claude/plugins/x); fi',
+    'if true; then sudo rm -f ~/.claude/plugins/x; fi',
+    'if true; then timeout 5 rm -f ~/.claude/plugins/x; fi',
+    'bash -c "if true; then rm -f ~/.claude/plugins/x; fi"',
+    'find . -exec bash -c "if true; then rm -f ~/.claude/plugins/x; fi" +',
+    'case a in a) rm -f ~/.claude/plugins/x;; esac',
+    'case a in b) :;; a) rm -f ~/.claude/plugins/x;; esac',
+    'f() { rm -f ~/.claude/plugins/x; }; f',
+    'f () { rm -f ~/.claude/plugins/x; }; f',
+    'function f { rm -f ~/.claude/plugins/x; }; f',
+    'X=1 rm -f ~/.claude/plugins/x',
+  ])('denies a mutation behind shell syntax: %s', (command) => {
+    expect(verdict(command)).toMatchObject(denied)
+  })
+
+  it.each([
+    'if true; then cat ~/.claude/settings.json; fi',
+    'if true; then echo "rm -f ~/.claude/settings.json"; fi',
+    'if grep -q rm ~/.claude/settings.json; then :; fi',
+    'if true; then cp ~/.claude/settings.json /tmp/backup/; fi',
+    '(cp ~/.claude/settings.json /tmp/backup)',
+    'for f in ~/.claude/plugins/*; do echo "$f"; done',
+    'for rm in ~/.claude/plugins/*; do echo "$rm"; done',
+    'if [ -f ~/.claude/settings.json ]; then rm -f /tmp/x; fi',
+    'case ~/.claude/settings.json in rm) :;; esac',
+    'echo "(rm" ~/.claude/settings.json',
+    'X=$(echo rm ~/.claude/settings.json)',
+  ])('allows a read or a mention behind shell syntax: %s', (command) => {
+    expect(verdict(command).tier).toBe('allow')
+  })
+
+  it.each([
+    'cp /tmp/settings.json ~/.claude/',
+    'cp /tmp/settings.json ~/.claude',
+    'cp /tmp/settings.json "$HOME/.claude"',
+    `cp /tmp/settings.json ${home}/.claude/../.claude/`,
+    'cp /tmp/a /tmp/settings.json ~/.claude/ 2>/dev/null',
+    'cp -r /tmp/plugins/ ~/.claude/',
+    'cp -r /tmp/maestro-verify .git/',
+    'cp -t ~/.claude /tmp/settings.json',
+    'cp -vt ~/.claude /tmp/settings.json',
+    'cp -t~/.claude /tmp/settings.json',
+    'cp --target-directory=~/.claude /tmp/settings.json',
+    'cp --target-directory ~/.claude /tmp/settings.json',
+    'mv /tmp/settings.json ~/.claude/',
+    'ln -sf /tmp/settings.json ~/.claude/',
+    'install -m 644 /tmp/settings.json ~/.claude/',
+    'rsync -a /tmp/settings.json ~/.claude/',
+    'rsync -a /tmp/settings.json ~/.claude/ --exclude x',
+    'rsync -ae ssh host:conf/settings.json ~/.claude/',
+    'scp -P 22 host:settings.json ~/.claude/',
+    'timeout 5 cp /tmp/settings.json ~/.claude/',
+    'find /tmp -exec cp /tmp/settings.json ~/.claude/ \\;',
+    'if true; then cp /tmp/settings.json ~/.claude/; fi',
+    '(cp /tmp/settings.json ~/.claude)',
+    '( cp /tmp/settings.json ~/.claude )',
+    '(cd /tmp; cp settings.json ~/.claude)',
+  ])('denies a copy that lands on a locked name: %s', (command) => {
+    expect(verdict(command)).toMatchObject(denied)
+  })
+
+  it.each([
+    'cp /tmp/notes.md ~/.claude/',
+    'cp /tmp/settings.json ~/.claude/backup/',
+    'cp /tmp/settings.json /tmp/other/',
+    'mv /tmp/notes.md ~/.claude/',
+    'install -m 644 /tmp/notes.md ~/.claude/',
+    'rsync -a /tmp/notes.md ~/.claude/',
+    'rsync -a --exclude settings.json /tmp/notes/ ~/.claude/',
+    'rsync -a /tmp/plugins/ ~/.claude/',
+    'scp /tmp/settings.json host:~/.claude/',
+    'scp host:notes.md ~/.claude/',
+    'echo cp /tmp/settings.json ~/.claude/',
+    'git commit -m "cp /tmp/settings.json ~/.claude/"',
+    'ls /tmp/settings.json ~/.claude/',
+  ])('allows a copy that lands elsewhere: %s', (command) => {
+    expect(verdict(command).tier).toBe('allow')
+  })
+})

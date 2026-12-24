@@ -158,6 +158,15 @@ export declare function parseCommand(command: string, depth?: number): Segment[]
  */
 export declare function unwrapSegments(segs: Segment[], depth?: number): Segment[];
 /**
+ * The commands a segment runs once the shell syntax in front of them is gone:
+ * `then rm X`, `{ rm X`, `(rm X)`, `a) rm X`, `f() { rm X` and `V=1 rm X` all run
+ * `rm X`. A segment that starts with its command is returned as it is.
+ *
+ * Only the `locked` rule reads this. The other rules answer such a segment
+ * through `ambiguous`, which asks.
+ */
+export declare function commandsAfterSyntax(seg: Segment): Segment[];
+/**
  * Collapse quoted spans — text inside quotes is data (echo/printf/script
  * bodies), not argv.
  */
