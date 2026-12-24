@@ -1079,6 +1079,51 @@ function unwrapSegment(seg, depth) {
         return [seg];
     return [rebuild(seg, rest, seg.ambiguous || opaque)];
 }
+/** The {@link SHELL_KEYWORDS} (and `{`) a command follows directly; after `for` or `[[` comes a word, not a command. */
+const COMMAND_LEADS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', '{']);
+/**
+ * The commands a segment runs once the shell syntax in front of them is gone:
+ * `then rm X`, `{ rm X`, `(rm X)`, `a) rm X`, `f() { rm X` and `V=1 rm X` all run
+ * `rm X`. A segment that starts with its command is returned as it is.
+ *
+ * Only the `locked` rule reads this. The other rules answer such a segment
+ * through `ambiguous`, which asks.
+ */
+export function commandsAfterSyntax(seg) {
+    const toks = segmentTokens(seg);
+    let i = 0;
+    let opened = false;
+    for (;;) {
+        const tok = toks[i];
+        if (tok === undefined || tok.kind !== 'word')
+            break;
+        const written = seg.raw.slice(tok.start, tok.end);
+        if (written.startsWith('(')) {
+            const parens = /^\(+/.exec(written)[0].length;
+            opened = true;
+            if (parens === written.length)
+                i++;
+            else
+                toks[i] = { ...tok, text: tok.text.slice(parens), start: tok.start + parens };
+        }
+        else if (COMMAND_LEADS.has(written))
+            i++;
+        else if (written === 'case' && toks[i + 2]?.text === 'in')
+            i += 3;
+        else if (written === 'function' || toks[i + 1]?.text === '()')
+            i += 2;
+        else if (written.endsWith(')') && !/[$`]/.test(written))
+            i++; // `pattern)` or `name()`
+        // `V=$(cmd` opens a substitution, so the next word is an argument of `cmd`.
+        else if (ASSIGNMENT.test(written) && !/\$\(|`/.test(written))
+            i++;
+        else
+            break;
+    }
+    if (i === 0 && !opened)
+        return [seg];
+    return unwrapSegment(rebuild(seg, toks.slice(i), true), 0);
+}
 /* ------------------------------------------------------------------ *
  * Command and tool-argument interpretation
  * ------------------------------------------------------------------ */

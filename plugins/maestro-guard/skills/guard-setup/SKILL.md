@@ -122,6 +122,7 @@ Antigravity limits:
 - `locked` and `read-secret` in a shell command are best effort: the guard reads the command, not the disk.
 - `read-secret` sees a file that `grep`, `rg`, `sed` or `awk` is given, not one named inside the program (`sed 'r FILE'`), and not one that `sort`, `jq` or `uniq` prints.
 - `cp` out of a `locked` path is a read only when the destination is an absolute or `~` path that holds no variable, glob or locked path. Any other `cp` that names a locked path is denied.
+- A copy into a directory is matched by the source names written in the command. A glob, a copied directory's contents, a write inside `$(...)`, a path relative to a `cd`, and removing or moving the parent directory of a `locked` path are not caught.
 - Each agent surface locks its own files on top of the policy (its settings, its plugin directory). `maestro-guard check` loads the policy without a surface, so it can allow a command that the hook denies.
 - A receipt is a record, not a signature: the guard stops forgetting and shortcuts, it is not a sandbox.
 

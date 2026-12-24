@@ -6,6 +6,8 @@
 
 - `read-secret` covers `. FILE` and the files that `grep`, `egrep`, `fgrep`, `rg`, `sed` and `awk` are given. A secret path in the pattern or program is still text and does not ask.
 - Copying a file out of a `locked` path (`cp -p ~/.claude/plugins/x.json /tmp/backup/`) is a read and is no longer denied. A `cp` whose destination is locked, relative or unreadable, or that links instead of copying, is still denied.
+- `locked` denies a write behind shell syntax: after `if`, `then`, `else`, `do`, `!`, `{`, `(`, a `case` pattern, a function header or a `V=1` assignment. The first word used to be read as the command, so `if true; then rm -f ~/.claude/plugins/x; fi` was allowed.
+- `locked` denies `cp`, `mv`, `ln`, `install`, `rsync` and `scp` when a source keeps a locked name in the destination directory (`cp /tmp/settings.json ~/.claude/`). Copying another file there is still allowed.
 
 ## [7.2.0] - 2026-12-23
 
