@@ -22,7 +22,7 @@ function resolveHome(dshHome?: string): string {
   return dshHome ?? process.env.DSH_HOME ?? join(homedir(), DSH_DIR)
 }
 
-function expandHome(p: string): string {
+export function expandHome(p: string): string {
   if (!p) return p
   const home = homedir()
   if (p === '~') return home

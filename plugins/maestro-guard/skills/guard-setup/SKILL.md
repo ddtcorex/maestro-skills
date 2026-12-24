@@ -120,6 +120,9 @@ Antigravity limits:
 - `write-outside` covers the file tools only. `echo x > /etc/x` in a shell command is not caught.
 - The guard sees agent tool calls only. What a human types in a terminal is not gated.
 - `locked` and `read-secret` in a shell command are best effort: the guard reads the command, not the disk.
+- `read-secret` sees a file that `grep`, `rg`, `sed` or `awk` is given, not one named inside the program (`sed 'r FILE'`), and not one that `sort`, `jq` or `uniq` prints.
+- `cp` out of a `locked` path is a read only when the destination is an absolute or `~` path that holds no variable, glob or locked path. Any other `cp` that names a locked path is denied.
+- Each agent surface locks its own files on top of the policy (its settings, its plugin directory). `maestro-guard check` loads the policy without a surface, so it can allow a command that the hook denies.
 - A receipt is a record, not a signature: the guard stops forgetting and shortcuts, it is not a sandbox.
 
 ## Verify a change

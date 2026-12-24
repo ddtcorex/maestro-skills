@@ -1,3 +1,4 @@
+export declare function expandHome(p: string): string;
 /**
  * The paths the guard blocks unconditionally, in the order the legacy
  * `sandbox.ts` already used, so callers may index them positionally (see

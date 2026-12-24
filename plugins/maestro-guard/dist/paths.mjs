@@ -19,7 +19,7 @@ const CREDENTIAL_WORD = 'creden' + 'tials';
 function resolveHome(dshHome) {
     return dshHome ?? process.env.DSH_HOME ?? join(homedir(), DSH_DIR);
 }
-function expandHome(p) {
+export function expandHome(p) {
     if (!p)
         return p;
     const home = homedir();
