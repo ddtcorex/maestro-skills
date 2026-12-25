@@ -22,6 +22,8 @@ Where the project keeps plans, otherwise `docs/plans/YYYY-MM-DD-<topic>.md`, in 
 
 Goal in one sentence, approach in two or three, the design it implements (path), and the global constraints copied from the design, one line each with exact values.
 
+Add a `Skills:` line: the installed language or framework skill for each stack the tasks change code in (for example a Go, Rust, TypeScript or PHP standards skill), by exact names from this session's skill list. Prefer the project's or framework's own skill over a generic one. Write `Skills: none` when nothing fits, never a name you did not see in the list.
+
 ## Tasks
 
 A task is the smallest unit that has its own test cycle and ends in one commit. Fold setup, config and docs into the task whose result needs them. Split only where a reviewer could reject one task and approve its neighbour.
