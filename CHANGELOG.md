@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `rust-dev-core` covers child processes (full pipes, killing a process group), replacing files without losing their mode or symlink, secrets in `Debug`, text slicing, integer overflow, git dependency pins, `--locked`, and the test commands that skip doctests.
+
+### Fixed
+
+- `rust-dev-core` told a crate to override one workspace lint in its own manifest, which Cargo rejects. It now shows the attribute that works, `[lints] workspace = true` in every member, group `priority`, and when `--all-features` does not fit.
+
 ## [7.3.0] - 2026-12-25
 
 ### Changed
