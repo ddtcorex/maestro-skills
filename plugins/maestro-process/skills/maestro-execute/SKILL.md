@@ -19,6 +19,7 @@ Execute the plan yourself, in this session: no implementer agent per task, no re
 - Work on a feature branch in the project's own checkout. Never start on a protected branch. Do not create a worktree: a project that needs its database or services to verify anything has them only in its own checkout.
 - Read the plan once, with the design it names. The design is the authority, and conflicts inside the plan resolve against it. Make one todo per task.
 - The record is the plan file's checked boxes plus `git log`, one commit per task. After a compaction, trust the log and the boxes over your memory, and resume at the first unchecked task.
+- Load every skill the plan header's `Skills:` line names before the first task. One that is not installed here: say so in one line and go on.
 - Scan the plan once for tasks that consume what an earlier task produces, and settle any mismatch before Task 1.
 
 ## The task loop

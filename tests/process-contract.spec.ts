@@ -205,6 +205,17 @@ describe('maestro-process contract', () => {
     expect(raw).toMatch(/proportion/i)
   })
 
+  it('the plan names the language skills and execute loads them', () => {
+    const plan = readFileSync(skillPath('maestro-plan', 'SKILL.md'), 'utf8')
+    const exec = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    // A language skill never fired from its description alone, so the plan header carries its name.
+    expect(plan).toContain('`Skills:` line')
+    expect(plan).toMatch(/exact names from this session's skill list/i)
+    expect(exec).toMatch(/`Skills:` line[^\n]*before the first task/)
+    // A skill missing on the executing surface must not stop the run.
+    expect(exec).toMatch(/not installed[^\n]*go on/i)
+  })
+
   it('superpowers 7.1 lessons: plan files without line numbers, execute closes the loop on its own record', () => {
     const plan = readFileSync(skillPath('maestro-plan', 'SKILL.md'), 'utf8')
     const exec = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')

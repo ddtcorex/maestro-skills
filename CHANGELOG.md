@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- `maestro-plan` writes a `Skills:` line in the plan header with the language or framework skills the tasks need, and `maestro-execute` loads them before the first task. The language standards skills did not load from their descriptions alone.
+
 ## [7.2.1] - 2026-12-24
 
 ### Fixed
