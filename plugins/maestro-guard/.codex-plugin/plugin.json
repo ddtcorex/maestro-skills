@@ -1,6 +1,6 @@
 {
   "name": "maestro-guard",
-  "version": "7.4.0",
+  "version": "7.5.0",
   "description": "One shared tool guard policy and engine for DSH, Claude Code, claude-go, OpenCode and Codex, plus the public-word blacklist scan and the guard-setup skill.",
   "author": {
     "name": "DDTCoreX",

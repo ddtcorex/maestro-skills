@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.5.0] - 2026-12-26
+
+### Changed
+
+- `engines.dsh`, the `@deepseek-ai/cordis` peer and the `@deepseek-ai/dsh-tools` peer now target the 0.4.0-rc.1 line (`>=0.4.0-0 <0.5.0-0`, `~4.3.0`), so the `dsh-maestro-guard` row is not silently disabled by the row-level compatibility gate on DSH 0.4.x.
+
 ## [7.4.0] - 2026-12-25
 
 ### Added
