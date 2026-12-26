@@ -9,7 +9,7 @@
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.3.0-0 <0.4.0-0"
+    "dsh": ">=0.4.0-0 <0.5.0-0"
   },
   "packageManager": "pnpm@11.7.0",
   "dsh": {
@@ -58,10 +58,10 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/cordis": "~4.3.0",
     "@opencode/plugin": "^2.5.1",
     "@opencode/schema": "^2.5.1",
-    "@deepseek-ai/dsh-tools": ">=0.3.0-0 <0.4.0-0"
+    "@deepseek-ai/dsh-tools": ">=0.4.0-0 <0.5.0-0"
   },
   "peerDependenciesMeta": {
     "@opencode/plugin": {

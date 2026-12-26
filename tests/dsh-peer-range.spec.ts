@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Guards the DSH 0.3.x peer and engine contract for the guard row served by
+ * Guards the DSH 0.4.x peer and engine contract for the guard row served by
  * this package. DSH denies any profile row whose `@deepseek-ai/dsh*` peer
  * cannot be satisfied by the running runtime (`includePrerelease: true`), and
  * `engines.dsh` is a second gate the peer check never sees. The check is
@@ -16,8 +16,8 @@ const manifest = JSON.parse(readFileSync(resolve(here, '../package.json'), 'utf8
   engines?: Record<string, string>
 }
 
-const DSH_PEER_RANGE = '>=0.3.0-0 <0.4.0-0'
-const CORDIS_PEER_RANGE = '~4.2.0'
+const DSH_PEER_RANGE = '>=0.4.0-0 <0.5.0-0'
+const CORDIS_PEER_RANGE = '~4.3.0'
 const FORBIDDEN_PEER_PREFIX = '@deepseek-ai/dsh'
 
 interface Violation { name: string; range: string; reasons: string[] }
@@ -32,8 +32,8 @@ function reasonsFor(range: string): string[] {
   const reasons: string[] = []
   if (/^\d/.test(range.trim())) reasons.push('exact pin')
   if (!/<\s*0\.\d/.test(range)) reasons.push('missing ceiling')
-  else if (!/0\.4\.0-0/.test(range)) reasons.push('ceiling lacks -0 suffix')
-  if (/(?:>=|\^|~)?\s*0\.[012]\.\d/.test(range)) reasons.push('floor below 0.3')
+  else if (!/0\.5\.0-0/.test(range)) reasons.push('ceiling lacks -0 suffix')
+  if (/(?:>=|\^|~)?\s*0\.[0123]\.\d/.test(range)) reasons.push('floor below 0.4')
   return reasons
 }
 
@@ -51,7 +51,7 @@ describe('dsh peer ranges', () => {
     expect(manifest.peerDependencies?.['@deepseek-ai/dsh-tools']).toBe(DSH_PEER_RANGE)
   })
 
-  it('uses the normalized 0.3.x range for every dsh peer', () => {
+  it('uses the normalized 0.4.x range for every dsh peer', () => {
     for (const [name, range] of dshPeers()) expect(range, name).toBe(DSH_PEER_RANGE)
   })
 
@@ -64,7 +64,7 @@ describe('dsh peer ranges', () => {
     expect(manifest.peerDependencies?.['@deepseek-ai/cordis']).toBe(CORDIS_PEER_RANGE)
   })
 
-  it('declares the DSH 0.3.x engines', () => {
+  it('declares the DSH 0.4.x engines', () => {
     expect(manifest.engines?.dsh).toBe(DSH_PEER_RANGE)
     expect(manifest.engines?.node).toBeTruthy()
   })
@@ -78,11 +78,11 @@ describe('dsh peer ranges', () => {
   })
 
   it('flags a ceiling that lacks the -0 suffix', () => {
-    expect(reasonsFor('>=0.3.0-0 <0.4.0')).toContain('ceiling lacks -0 suffix')
+    expect(reasonsFor('>=0.4.0-0 <0.5.0')).toContain('ceiling lacks -0 suffix')
     expect(reasonsFor(DSH_PEER_RANGE)).toEqual([])
   })
 
-  it('flags a floor below 0.3', () => {
-    expect(reasonsFor('^0.1.0-rc.6 || >=0.3.0-0 <0.4.0-0')).toContain('floor below 0.3')
+  it('flags a floor below 0.4', () => {
+    expect(reasonsFor('^0.1.0-rc.6 || >=0.3.0-0 <0.4.0-0')).toContain('floor below 0.4')
   })
 })
