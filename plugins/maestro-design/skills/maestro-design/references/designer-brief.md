@@ -51,7 +51,7 @@ Hand over design-led work: a new page or site, a redesign, one component on an e
 <Files and areas out of bounds (shared theme files, dependencies, generated files, other pages). Keep the project's conventions; no new fonts, colours or UI libraries in extend mode. WCAG 2.2 AA applies.>
 
 ## Files it may change
-<Exact paths or directories this run may edit. Everything else is out of bounds.>
+<Exact paths or directories this run may edit. In new mode list DESIGN.md too. Everything else is out of bounds.>
 
 ## Work folder
 <Folder inside the project, excluded from git, for direction pages and screenshots. Nothing the site loads lives here.>

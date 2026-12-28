@@ -121,9 +121,11 @@ describe('design skill contract', () => {
     })
 
     it('the designer never commits, stops for a direction and leaves its state on disk', () => {
-      for (const token of ['Files it may change', 'never commit', 'two or three directions', 'directions.md', 'not rendered']) {
+      for (const token of ['Files it may change', 'never commit', 'two or three directions', 'directions.md', 'not rendered', 'rewrite git history']) {
         expect(designer(), token).toContain(token)
       }
+      // New mode records the system in DESIGN.md, which the designer may write only when the brief lists it.
+      expect(brief()).toMatch(/^<Exact paths[^\n]*new mode[^\n]*DESIGN\.md/m)
     })
   })
 
