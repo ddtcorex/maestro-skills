@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `maestro-design` can hand design work to a separate agent: a brief form for the caller and a working-rules file for the designer.
+
 ## [7.5.0] - 2026-12-26
 
 ### Changed

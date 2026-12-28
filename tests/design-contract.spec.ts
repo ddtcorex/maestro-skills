@@ -101,6 +101,32 @@ describe('design skill contract', () => {
       const created = read(join(SKILLS, 'maestro-design', 'references/new-design.md'))
       expect(created).toContain('two or three directions')
     })
+
+    const designer = (): string => read(join(SKILLS, 'maestro-design', 'references/designer.md'))
+    const brief = (): string => read(join(SKILLS, 'maestro-design', 'references/designer-brief.md'))
+
+    it('the designer files stay free of surfaces, models and personal tools', () => {
+      for (const text of [designer(), brief()]) {
+        expect(text).not.toMatch(/claude|codex|opencode|antigravity|\bdsh\b|\bopus\b|\bsonnet\b|designer-run|run\.mjs|--allow\b/i)
+      }
+    })
+
+    it('the designer brief keeps every field and the language of the site', () => {
+      for (const heading of ['Mode', 'Goal', 'Audience', 'Content', 'Language of visible copy', 'Stack and commands',
+        'Extend inputs', 'New inputs', 'Constraints', 'Files it may change', 'Work folder',
+        'Rules the designer cannot see from the session', 'Definition of done']) {
+        expect(brief(), heading).toMatch(new RegExp(`^## ${heading}$`, 'm'))
+      }
+      expect(brief()).not.toMatch(/UI copy in English/)
+    })
+
+    it('the designer never commits, stops for a direction and leaves its state on disk', () => {
+      for (const token of ['Files it may change', 'never commit', 'two or three directions', 'directions.md', 'not rendered', 'rewrite git history']) {
+        expect(designer(), token).toContain(token)
+      }
+      // New mode records the system in DESIGN.md, which the designer may write only when the brief lists it.
+      expect(brief()).toMatch(/^<Exact paths[^\n]*new mode[^\n]*DESIGN\.md/m)
+    })
   })
 
   describe('maestro-design-system', () => {
