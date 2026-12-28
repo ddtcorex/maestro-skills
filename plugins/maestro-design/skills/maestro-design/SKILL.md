@@ -11,6 +11,8 @@ metadata:
 
 Decisions come from the brief and the project, not a catalogue of styles. Find what the project already uses, set the mode, name the purpose, build the smallest thing that works, then render it and look at it.
 
+To hand the work to a separate agent, fill `references/designer-brief.md` and have that agent read `references/designer.md` first.
+
 ## 1. Find the stack and the existing design
 
 Inspect before deciding anything:
@@ -76,15 +78,3 @@ Nothing is done until the page is rendered and looked at.
 ## 6. Report
 
 State what changed and where; the mode, purpose and stack; how you rendered and what you saw at each width; any existing-design weakness left alone and why; any conflict or open question you stopped on. Do not claim done without the render.
-
-## References
-
-- `references/extend.md`: adding to a project that already has a design
-- `references/new-design.md`: creating a design from a brief
-- `references/motion.md`: whether and how to animate
-- `references/accessibility.md`: contrast, keyboard, focus, targets, resilient text
-- `references/figma-workflow.md`: Figma exports and mockups to code
-- `references/stack-react-shadcn.md`: React with Tailwind and shadcn/ui
-- `references/stack-astryx.md`: Astryx components and tokens
-- `references/stack-hyva.md`: Magento 2 Hyva themes
-- `references/stack-html.md`: plain HTML and CSS
