@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `maestro-execute` ends a plan run with a reviewer and then a verifier, each started from a brief file with the caller's own subagent tool.
+
 ## [7.6.0] - 2026-12-29
 
 ### Added

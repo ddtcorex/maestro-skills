@@ -232,5 +232,32 @@ describe('maestro-process contract', () => {
     // A tail alone hides a failure printed earlier: keep the exit status and the log path.
     expect(exec).toMatch(/exit status/i)
   })
-})
 
+  const role = (name: string) => readFileSync(skillPath('maestro-execute', 'references', `${name}.md`), 'utf8')
+
+  it('the reviewer and verifier briefs are surface neutral and share the evidence rules', () => {
+    for (const name of ['reviewer', 'verifier']) {
+      const raw = role(name)
+      expect(raw, name).not.toMatch(/claude|codex|opencode|antigravity|\bdsh\b|\bagy\b|spawn_agent|invoke_subagent|opus|sonnet|haiku|\bgpt\b|gemini/i)
+      for (const token of ['head SHA', 'exit status', 'scratch folder', 'Never edit', 'commit', 'push', 'branch']) expect(raw, `${name}: ${token}`).toContain(token)
+    }
+  })
+
+  it('a reviewer finding carries its proof, and no findings is an answer', () => {
+    const raw = role('reviewer')
+    for (const token of ['file:line', 'exact command', 'output seen', 'output the intent requires', 'Leave out anything you did not run', 'No findings', 'full commit messages']) expect(raw, token).toContain(token)
+  })
+
+  it('the verifier has exactly five verdicts and never fixes', () => {
+    const raw = role('verifier')
+    expect([...raw.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1])).toEqual(['live', 'tests-only', 'static-only', 'blocked', 'failed'])
+    for (const token of ['Never fix', 'not checked', '.maestro/verification/']) expect(raw, token).toContain(token)
+  })
+
+  it('maestro-execute starts both roles, in order, on every surface', () => {
+    const raw = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    for (const token of ['references/reviewer.md', 'references/verifier.md', '`Agent`', '`subagent`', '`spawn_agent`', '`invoke_subagent`', 'git status --porcelain', 'another family', 'There is no second review'])
+      expect(raw, token).toContain(token)
+    expect(raw.indexOf('references/reviewer.md')).toBeLessThan(raw.indexOf('references/verifier.md'))
+  })
+})
