@@ -63,14 +63,14 @@ Model:
 - Name the writer's and the reviewer's model in your report, and say so when they are the same.
 - A company or client repo never goes to a provider the session does not already use, unless the owner agrees. Another family does not outrank this.
 
-Around each role, record `git rev-parse HEAD` and `git status --porcelain` before and after. Any difference voids the result, and you report it. An answer for another head SHA does not count. The two roles never run at the same time: they share one checkout, its ports and its database.
+Around each role, record `git rev-parse HEAD` and `git status --porcelain --branch` before and after. Any difference voids the result, and you report it. An answer for another head SHA does not count. The two roles never run at the same time: they share one checkout, its ports and its database.
 
 1. Finish and commit the work.
 2. Run the reviewer on that head. This is the one review of the branch.
 3. Rerun each finding's command and drop what does not reproduce. Every finding must carry the command and its output, and must be rerun before it is kept. State the user visible intent the finding breaks.
 4. Make one fix pass for Critical and Important findings, test first. There is no second review.
 5. Run the verifier on the final head, after the fixes, so its verdict covers what ships.
-6. Read the exit status and tail of each verifier log before repeating the verdict. The verdict is a claim; the log is the evidence. A verdict below `live` on a change with a runnable surface goes to the owner as "Not verified".
+6. Read the exit status and tail of each verifier log before repeating the verdict. The verdict is a claim; the log is the evidence. A verdict below `live` on a change with a runnable surface goes to the owner as "Not verified". A `failed` verdict is not done: fix the cause and run the verifier again.
 
 Without a subagent tool: review the branch yourself, label that review weaker, and give the reviewer brief's proof for each finding. Then run the verifier brief's steps yourself. Either way, read the full commit messages (`git log --format=%B <base>..HEAD`), because the rulings live there.
 
