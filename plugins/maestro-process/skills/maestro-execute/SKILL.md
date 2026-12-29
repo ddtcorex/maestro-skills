@@ -60,7 +60,7 @@ Model:
 - Reviewer: the strongest model you can start, from another family than the writer's when there is a choice.
 - Verifier: a mid-tier model. It follows instructions and reports; it does not judge design.
 - A surface that cannot choose uses its session model.
-- Name the writer's and the reviewer's model in your report, and say so when they are the same. Take the names from the tool or the session; never guess a model name, write "unknown".
+- Name the writer's and the reviewer's model in your report, and say so when they are the same. Behind a gateway an alias is not proof of the model: one model can answer to every alias. Name a model only when the run itself reports its id; otherwise write "asked for `<alias>`, real model unknown" and do not claim another family.
 - A company or client repo never goes to a provider the session does not already use, unless the owner agrees. Another family does not outrank this.
 
 Around each role, record `git rev-parse HEAD` and `git status --porcelain --branch` before and after. Any difference voids the result, and you report it. An answer for another head SHA does not count. The two roles never run at the same time: they share one checkout, its ports and its database.
