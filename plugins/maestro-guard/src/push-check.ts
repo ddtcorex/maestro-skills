@@ -109,14 +109,31 @@ function remoteHeads(repo: string, branches: string[]): string[] {
   return remotes.map((remote) => remoteBase(repo, remote, branches)).filter((c): c is string => c !== undefined)
 }
 
+/** True when the working copy, HEAD or a remote base of the repository at `root` sets `verify`. */
+function requiresVerify(root: string, branches: string[]): boolean {
+  return workingCopyHasVerify(root)
+    || ['HEAD', ...remoteHeads(root, branches)].some((ref) => readGuardAt(root, ref).kind !== 'none')
+}
+
+/** True when the push only deletes remote refs, so it carries no commit to verify. */
+function onlyDeletes(seg: Segment): boolean {
+  if (seg.flags.includes('--delete') || seg.flags.includes('-d')) return true
+  const explicit = seg.refspecs.slice(1)
+  return explicit.length > 0 && explicit.every((r) => sourceOf(r) === '')
+}
+
 /**
  * Check every `git push` in the command for a verification receipt on the
  * pushed commit's tree. Returns at most one verdict for the rule.
+ *
+ * A push from a directory that cannot be read is judged by `cwd` and every
+ * directory the command does name: denied when one of them needs `verify`.
  */
 export function checkPushes(
   segs: Segment[],
   dirs: Array<string | undefined>,
   branches: string[] = ['master', 'main'],
+  cwd?: string,
 ): Verdict[] {
   let best: Verdict | undefined
   const offer = (v: Verdict) => {
@@ -127,11 +144,20 @@ export function checkPushes(
     const plain = isPushSegment(seg)
     if (!plain && !isWrappedPush(seg)) continue
     const dir = dirs[i]
-    if (dir === undefined) continue
+    if (dir === undefined) {
+      if (plain && onlyDeletes(seg)) continue
+      const roots = new Set([cwd, ...dirs].map((d) => d && gitOut(d, ['rev-parse', '--show-toplevel'])))
+      if ([...roots].some((r) => r && requiresVerify(r, branches))) {
+        offer({
+          ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
+          message: 'the directory of the push cannot be read; name the repository with git -C <path>',
+        })
+      }
+      continue
+    }
     const root = gitOut(dir, ['rev-parse', '--show-toplevel'])
     if (!root) continue
-    const required = () => workingCopyHasVerify(root)
-      || ['HEAD', ...remoteHeads(root, branches)].some((ref) => readGuardAt(root, ref).kind !== 'none')
+    const required = () => requiresVerify(root, branches)
     if (!plain) {
       if (required()) {
         offer({
@@ -153,7 +179,6 @@ export function checkPushes(
       })
       continue
     }
-    const deleteFlag = seg.flags.includes('--delete') || seg.flags.includes('-d')
     const refspecs = seg.refspecs
     const remoteOpt = refspecs[0]
     const explicit = refspecs.slice(1)
@@ -166,10 +191,8 @@ export function checkPushes(
       })
       continue
     }
-    const nonDeletion = explicit.filter((r) => !deleteFlag && sourceOf(r) !== '')
-    if ((explicit.length > 0 && nonDeletion.length === 0) || (explicit.length === 0 && deleteFlag)) {
-      continue
-    }
+    if (onlyDeletes(seg)) continue
+    const nonDeletion = explicit.filter((r) => sourceOf(r) !== '')
     const branch = gitOut(root, ['branch', '--show-current']) ?? ''
     const remote = remoteOpt && remoteOpt !== ''
       ? remoteOpt

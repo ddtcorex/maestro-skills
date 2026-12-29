@@ -54,11 +54,12 @@ export declare function pathSpellings(p: string, dshHome?: string): string[];
 export declare function configuredSpellings(entry: string, roots?: string[]): string[];
 /**
  * True when `text` names one of the configured paths on a whole path segment:
- * `.env.production` does not match `.env.production.example`.
+ * `.env.production` does not match `.env.production.example`. With `rooted`, an
+ * entry of one repository does not match the same name in another folder.
  */
-export declare function matchesConfiguredPath(text: string, entries: string[], roots?: string[]): boolean;
+export declare function matchesConfiguredPath(text: string, entries: string[], roots?: string[], rooted?: boolean): boolean;
 /** True when a file tool's target resolves to, or inside, one of the configured paths. */
-export declare function matchesConfiguredPathTarget(target: string, cwd: string | undefined, entries: string[], roots?: string[]): boolean;
+export declare function matchesConfiguredPathTarget(target: string, cwd: string | undefined, entries: string[], roots?: string[], rooted?: boolean): boolean;
 /**
  * True if path points to a blocked credential / secret location.
  * Covers: the DSH auth file (any expansion), the tunnel auth dir, the registry

@@ -88,10 +88,8 @@ export function createGuardHandler(deps) {
         const args = exec.args ?? exec.arguments;
         const cwd = exec.agent?.session?.header?.cwd;
         const session = exec.agent?.session?.id;
-        const resolved = deps.readResolution
-            ? await deps.readResolution(cwd).catch(() => ({ config: DEFAULT_CONFIG, problems: [] }))
-            : { config: await (deps.readConfig?.(cwd) ?? Promise.resolve(DEFAULT_CONFIG)).catch(() => DEFAULT_CONFIG), problems: [] };
-        const evaluation = await evaluateCall({ tool, args, cwd }, { surface, env: process.env, config: resolved.config, problems: resolved.problems, branchOfFn: deps.branchOf ?? branchOf });
+        const config = await deps.readConfig?.(cwd).catch(() => DEFAULT_CONFIG);
+        const evaluation = await evaluateCall({ tool, args, cwd }, { surface, env: process.env, config, branchOfFn: deps.branchOf ?? branchOf });
         if (evaluation.level === 'allow') {
             // In-memory only: the count is what the periodic flush below persists, so
             // an ordinary command stays off the journal's I/O path (see `startFlush`).
@@ -165,8 +163,7 @@ export default {
                 return { outcome: 'error', note: message };
             }
         };
-        const readResolution = (cwd) => loadGuardConfig({ cwd: cwd ?? process.cwd(), surface: DSH_SURFACE });
-        const handler = createGuardHandler({ journal, readResolution, branchOf, requestApproval, surface: DSH_SURFACE });
+        const handler = createGuardHandler({ journal, branchOf, requestApproval, surface: DSH_SURFACE });
         ctx.effect(() => ctx.on('tools/pre-execute', handler));
         // DSH-only self-kill guard: deny shell commands that would kill or restart
         // the dsh web process this session runs inside; the model uses

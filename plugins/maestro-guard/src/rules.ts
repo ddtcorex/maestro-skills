@@ -876,7 +876,7 @@ function copiesOut(argv: string[], locked: string[], roots: string[]): boolean {
   const target = resolve(destination)
   if (locked.some((entry) => entry.startsWith(target === '/' ? target : `${target}/`))) return false
   return ![target, ...operands.map((source) => join(target, basename(source)))]
-    .some((path) => matchesConfiguredPath(path, locked, roots))
+    .some((path) => matchesConfiguredPath(path, locked, roots, true))
 }
 
 /**
@@ -1141,7 +1141,7 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
   const target = command ?? path ?? tool
   const out: Verdict[] = []
   const roots = settings.roots ?? []
-  const touchesGuardConfig = (text: string) => matchesConfiguredPathTarget(text, cwd, settings.locked, roots)
+  const touchesGuardConfig = (text: string) => matchesConfiguredPathTarget(text, cwd, settings.locked, roots, true)
   // Parsed once and shared: the tamper check and the rule loop judge the same
   // segments, wrappers already removed.
   const parsed = command !== undefined ? parseCommand(command) : []
@@ -1150,7 +1150,7 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
   // (`echo <journal> | xargs rm -f`), so the tamper check needs to know whether a
   // guard path was named upstream AND carried here. The parser keeps the operator
   // as the previous segment's last token, so `&&`/`;`/`||` cannot borrow a path.
-  const namesGuardPath = (text: string) => matchesConfiguredPath(text, settings.locked, roots)
+  const namesGuardPath = (text: string) => matchesConfiguredPath(text, settings.locked, roots, true)
   const locked: LockedPaths = { names: namesGuardPath, holds: (path) => holdsLocked(path, settings.locked) }
   const pipedFromGuardPath = (list: Segment[], i: number) => {
     // Walk LEFT while the chain is still one pipeline: the operator carrying a

@@ -103,11 +103,26 @@ function remoteHeads(repo, branches) {
     const remotes = gitOut(repo, ['remote'])?.split('\n').filter(Boolean) ?? [];
     return remotes.map((remote) => remoteBase(repo, remote, branches)).filter((c) => c !== undefined);
 }
+/** True when the working copy, HEAD or a remote base of the repository at `root` sets `verify`. */
+function requiresVerify(root, branches) {
+    return workingCopyHasVerify(root)
+        || ['HEAD', ...remoteHeads(root, branches)].some((ref) => readGuardAt(root, ref).kind !== 'none');
+}
+/** True when the push only deletes remote refs, so it carries no commit to verify. */
+function onlyDeletes(seg) {
+    if (seg.flags.includes('--delete') || seg.flags.includes('-d'))
+        return true;
+    const explicit = seg.refspecs.slice(1);
+    return explicit.length > 0 && explicit.every((r) => sourceOf(r) === '');
+}
 /**
  * Check every `git push` in the command for a verification receipt on the
  * pushed commit's tree. Returns at most one verdict for the rule.
+ *
+ * A push from a directory that cannot be read is judged by `cwd` and every
+ * directory the command does name: denied when one of them needs `verify`.
  */
-export function checkPushes(segs, dirs, branches = ['master', 'main']) {
+export function checkPushes(segs, dirs, branches = ['master', 'main'], cwd) {
     let best;
     const offer = (v) => {
         if (best === undefined || (v.tier === 'deny' && best.tier !== 'deny'))
@@ -119,13 +134,22 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
         if (!plain && !isWrappedPush(seg))
             continue;
         const dir = dirs[i];
-        if (dir === undefined)
+        if (dir === undefined) {
+            if (plain && onlyDeletes(seg))
+                continue;
+            const roots = new Set([cwd, ...dirs].map((d) => d && gitOut(d, ['rev-parse', '--show-toplevel'])));
+            if ([...roots].some((r) => r && requiresVerify(r, branches))) {
+                offer({
+                    ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
+                    message: 'the directory of the push cannot be read; name the repository with git -C <path>',
+                });
+            }
             continue;
+        }
         const root = gitOut(dir, ['rev-parse', '--show-toplevel']);
         if (!root)
             continue;
-        const required = () => workingCopyHasVerify(root)
-            || ['HEAD', ...remoteHeads(root, branches)].some((ref) => readGuardAt(root, ref).kind !== 'none');
+        const required = () => requiresVerify(root, branches);
         if (!plain) {
             if (required()) {
                 offer({
@@ -149,7 +173,6 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
                 });
             continue;
         }
-        const deleteFlag = seg.flags.includes('--delete') || seg.flags.includes('-d');
         const refspecs = seg.refspecs;
         const remoteOpt = refspecs[0];
         const explicit = refspecs.slice(1);
@@ -163,10 +186,9 @@ export function checkPushes(segs, dirs, branches = ['master', 'main']) {
                 });
             continue;
         }
-        const nonDeletion = explicit.filter((r) => !deleteFlag && sourceOf(r) !== '');
-        if ((explicit.length > 0 && nonDeletion.length === 0) || (explicit.length === 0 && deleteFlag)) {
+        if (onlyDeletes(seg))
             continue;
-        }
+        const nonDeletion = explicit.filter((r) => sourceOf(r) !== '');
         const branch = gitOut(root, ['branch', '--show-current']) ?? '';
         const remote = remoteOpt && remoteOpt !== ''
             ? remoteOpt

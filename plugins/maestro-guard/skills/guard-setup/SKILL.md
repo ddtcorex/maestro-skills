@@ -34,7 +34,7 @@ Minimal project file, all keys optional:
 }
 ```
 
-Paths in `secrets` and `locked` are relative to the repository root in a project file; `~` works in both files; a directory covers what is in it. Matching is on whole path segments, so `.env.production` does not match `.env.production.example`.
+Paths in `secrets` and `locked` are relative to the repository root in a project file; `~` works in both files; a directory covers what is in it. Matching is on whole path segments, so `.env.production` does not match `.env.production.example`. A project's `locked` entry covers that path only, not the same name in another folder; a `secrets` entry also asks for the same name elsewhere in the repository.
 
 ## Rules and levels
 
@@ -61,7 +61,7 @@ Changing a `locked` path is always `deny` and is not a rule; no setting lowers i
 - `rules`: the owner's file sets any level. A project file can only be stricter.
 - `verify` belongs to the project, `journalDays` and `blacklist` to the machine. In the other file they are reported and ignored.
 
-A command's project file is the one of the repository the command works on (`git -C` or `cd`), not of the session directory. Every mistake is reported the same way: an unknown key, an unknown rule (the 6.4.0 names point to the new one) or a bad value is ignored, the rest still applies, and the first problem appears at the end of every ask or deny. An invalid `verify` denies the push instead of being ignored.
+A command's project file is the one of the repository the command works on (`git -C`, `cd` or `pushd`), not of the session directory. Every mistake is reported the same way: an unknown key, an unknown rule (the 6.4.0 names point to the new one) or a bad value is ignored, the rest still applies, and the first problem appears at the end of every ask or deny. An invalid `verify` denies the push instead of being ignored.
 
 ## Commands
 
@@ -119,6 +119,7 @@ Antigravity limits:
 
 - `write-outside` covers the file tools only. `echo x > /etc/x` in a shell command is not caught.
 - The guard sees agent tool calls only. What a human types in a terminal is not gated.
+- A push from a directory the guard cannot read (`cd "$D"`, `cd -`, `popd`) is denied when the session's repository, or one the command names, sets `verify`. With no such repository in sight nothing is raised, because the guard cannot know where the push runs: name the repository with `git -C <path>`.
 - `locked` and `read-secret` in a shell command are best effort: the guard reads the command, not the disk.
 - `read-secret` sees a file that `grep`, `rg`, `sed` or `awk` is given, not one named inside the program (`sed 'r FILE'`), and not one that `sort`, `jq` or `uniq` prints.
 - `cp` out of a `locked` path is a read only when the destination holds no variable, glob or locked path and its directory is known. Any other `cp` that names a locked path is denied.

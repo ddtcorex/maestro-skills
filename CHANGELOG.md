@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `maestro-guard` let an unverified push through after `pushd <repo>`, `cd -P <repo>` or a `cd` into a directory it cannot read. `pushd` and `cd` options are now followed; an unreadable directory is denied when the session's repository, or one the command names, sets `verify`.
+- `maestro-guard` on DSH applied the settings of the session directory to a command that works on another repository. It now loads the settings of the repository the command works on, like the other surfaces.
+- `maestro-guard` read the value of `git push -o <option>` as the remote: a verified push was denied, and `git push -o <option> origin` on a protected branch did not ask.
+- `maestro-guard` applied a project's `locked` path to the same name in any other folder.
+
 ## [7.7.0] - 2026-12-29
 
 ### Added

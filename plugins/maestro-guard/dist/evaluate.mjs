@@ -55,7 +55,7 @@ export async function evaluateCall(call, opts = {}) {
         },
         branchOf: opts.branchOfFn ?? branchOf,
     });
-    verdicts.push(...checkPushes(segs, dirs, cfg.branches));
+    verdicts.push(...checkPushes(segs, dirs, cfg.branches, cwd));
     // One finding per rule: its strictest match in the command.
     const byRule = new Map();
     for (const verdict of verdicts) {

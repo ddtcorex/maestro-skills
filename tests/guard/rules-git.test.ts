@@ -289,6 +289,10 @@ describe('the push is judged by the branch of the COMMAND target, not the sessio
     // An explicit feature refspec stays allowed regardless of the unreadable cd.
     expect(withBranch('cd "$REPO" && git push -u origin feature/x', '/work', branchOf).tier).not.toBe('ask')
   })
+
+  it('asks for an implicit push of a protected branch behind a push option', () => {
+    expect(withBranch('git push -o ci.skip origin', '/work', () => 'master')).toMatchObject({ ruleId: 'push-protected', tier: 'ask' })
+  })
 })
 
 describe('the protected branch list is configuration', () => {
