@@ -91,7 +91,7 @@ export async function evaluateCall(call: GuardCall, opts: EvaluateOptions = {}):
     },
     branchOf: opts.branchOfFn ?? branchOf,
   })
-  verdicts.push(...checkPushes(segs, dirs, cfg.branches, cwd))
+  verdicts.push(...checkPushes(segs, dirs, cfg.branches, cwd, env))
   // One finding per rule: its strictest match in the command.
   const byRule = new Map<string, Finding>()
   for (const verdict of verdicts) {

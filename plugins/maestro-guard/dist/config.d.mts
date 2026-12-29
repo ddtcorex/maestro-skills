@@ -54,6 +54,16 @@ export declare function guardDisabled(env?: NodeJS.ProcessEnv): boolean;
 /** User policy path: `MAESTRO_GUARD_USER_CONFIG`, else `$XDG_CONFIG_HOME/maestro/guard.json`. */
 export declare function userConfigPath(env?: NodeJS.ProcessEnv): string;
 export declare function repoRoot(cwd: string): string | undefined;
+/** `git@host:group/app.git`, `ssh://`, `https://` and `host/group/app` all give `host/group/app`. */
+export declare function normalizeRemote(url: string): string;
+/**
+ * The verification steps the owner's file sets for this repository, matched by
+ * the URL of any of its remotes. Undefined when it sets none. A file that
+ * cannot be read as intended is an error, so a typo never turns the check off.
+ */
+export declare function ownerVerify(root: string, env?: NodeJS.ProcessEnv): VerifySetting | undefined;
+/** Both lists must pass: the first one, then the steps only the second one has. */
+export declare function addSteps(first: VerifySetting | undefined, second: VerifySetting | undefined): VerifySetting | undefined;
 /** Project policy path at the repository root of `cwd`, or undefined outside a repository. */
 export declare function projectConfigPath(cwd: string): string | undefined;
 /** True when the project policy file is tracked by git (an untracked one is ignored). */

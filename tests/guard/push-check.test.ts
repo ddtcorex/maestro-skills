@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { loadGuardConfig } from '../../plugins/maestro-guard/src/config.js'
 import { evaluateCall } from '../../plugins/maestro-guard/src/evaluate.js'
 import { checkPushes } from '../../plugins/maestro-guard/src/push-check.js'
 import { parseCommand, unwrapSegments } from '../../plugins/maestro-guard/src/parse.js'
@@ -391,5 +392,71 @@ describe('push-unverified', () => {
     git(f.repo, 'commit', '-q', '--allow-empty', '-m', 'same tree')
     git(f.repo, 'branch', 'g', 'master')
     expect((await check(f, 'git push -o -o origin g')).level).toBe('deny')
+  })
+})
+
+describe('push-unverified from the owner file', () => {
+  /** The owner file names the fixture's bare remote. */
+  async function ownerFixture(steps: unknown, opts: Parameters<typeof fixture>[0] = {}): Promise<Fixture> {
+    const f = await fixture(opts)
+    const file = join(f.base, 'owner.json')
+    await writeFile(file, JSON.stringify({ verify: { [`file://${join(f.base, 'remote.git')}`]: steps } }))
+    return { ...f, env: { ...f.env, MAESTRO_GUARD_USER_CONFIG: file } }
+  }
+
+  it('denies until the owner steps pass, in a repository without a guard file', async () => {
+    const f = await ownerFixture(['true'])
+    expect((await check(f, 'git push origin f')).level).toBe('deny')
+    await verifyNow(f.repo, f.env)
+    expect((await check(f, 'git push origin f')).level).toBe('allow')
+    git(f.repo, 'commit', '-q', '--allow-empty', '-m', 'same tree')
+    expect((await check(f, 'git push origin f')).level).toBe('allow')
+    await writeFile(join(f.repo, 'app.txt'), 'later\n')
+    git(f.repo, 'commit', '-q', '-am', 'later')
+    expect((await check(f, 'git push origin f')).level).toBe('deny')
+  })
+
+  it('leaves a repository with another remote alone', async () => {
+    const f = await ownerFixture(['true'])
+    git(f.repo, 'remote', 'set-url', 'origin', join(f.base, 'other.git'))
+    expect((await check(f, 'git push origin f')).level).toBe('allow')
+  })
+
+  it('adds to the project steps: a receipt of the project steps alone is not enough', async () => {
+    const f = await ownerFixture(['echo owner'], { baseGuard: VERIFY, branchGuard: VERIFY })
+    await verifyNow(f.repo, { ...f.env, MAESTRO_GUARD_USER_CONFIG: join(f.base, 'no-user.json') })
+    expect((await check(f, 'git push origin f')).level).toBe('deny')
+    await verifyNow(f.repo, f.env)
+    expect((await check(f, 'git push origin f')).level).toBe('allow')
+  })
+
+  it('denies a push from a directory it cannot read', async () => {
+    const f = await ownerFixture(['true'])
+    expect((await check(f, 'cd "$D" && git push origin f')).level).toBe('deny')
+  })
+
+  it('denies a push it cannot read', async () => {
+    const f = await ownerFixture(['true'])
+    expect((await check(f, 'timeout 60 git push origin f')).level).toBe('deny')
+  })
+
+  it.each([
+    ['an invalid entry', (f: Fixture) => JSON.stringify({ verify: { [join(f.base, 'remote.git')]: [] } })],
+    ['a list instead of a map', () => JSON.stringify({ verify: ['true'] })],
+    ['a file that is not JSON', () => '{ "verify": '],
+  ])('denies on %s instead of dropping the check', async (_name, text) => {
+    const f = await ownerFixture(['true'])
+    await writeFile(f.env.MAESTRO_GUARD_USER_CONFIG!, text(f))
+    const ev = await check(f, 'git push origin f')
+    expect(ev.level).toBe('deny')
+    expect(ev.reason).toContain('owner')
+  })
+
+  it('shows the owner steps in the effective config', async () => {
+    const f = await ownerFixture(['echo owner'], { baseGuard: VERIFY, branchGuard: VERIFY })
+    const res = await loadGuardConfig({ cwd: f.repo, env: f.env })
+    expect(res.config.verify).toEqual({ steps: ['true', 'echo owner'] })
+    expect(res.sources.verify).toBe('user')
+    expect(res.problems).toEqual([])
   })
 })

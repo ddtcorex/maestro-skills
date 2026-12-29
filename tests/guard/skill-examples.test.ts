@@ -16,9 +16,11 @@ describe('guard-setup skill examples', () => {
   })
 
   for (const [i, block] of blocks.entries()) {
-    it(`JSON example ${i + 1} resolves as a project file with no problems`, () => {
+    it(`JSON example ${i + 1} resolves in its own file with no problems`, () => {
       const parsed = JSON.parse(block)
-      const r = resolveGuardConfig({ project: parsed })
+      // Only the owner's file has verify per remote
+      const owner = parsed.verify !== undefined && !Array.isArray(parsed.verify)
+      const r = resolveGuardConfig(owner ? { user: parsed } : { project: parsed })
       expect(r.problems).toEqual([])
     })
   }

@@ -83,7 +83,7 @@ export async function runCli(args, opts = {}) {
     }
     if (command === 'verify') {
         if (rest.includes('--status')) {
-            const status = verifyStatus(resolve(cwd));
+            const status = verifyStatus(resolve(cwd), env);
             if (status.error !== undefined) {
                 return { code: 2, stdout: '', stderr: `maestro-guard verify --status: ${status.error}\n` };
             }

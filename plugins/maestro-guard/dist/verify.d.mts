@@ -21,7 +21,7 @@ export declare function runVerify(repo: string, opts: {
     timeoutMs?: number;
 }): Promise<number>;
 /** Whether HEAD's tree has a pass. */
-export declare function verifyStatus(repo: string): {
+export declare function verifyStatus(repo: string, env?: NodeJS.ProcessEnv): {
     tree?: string;
     receipt?: Receipt;
     error?: string;

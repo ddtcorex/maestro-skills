@@ -18,7 +18,7 @@ The owner's file is `~/.config/maestro/guard.json` (`XDG_CONFIG_HOME`). The proj
 | `secrets` | Which extra paths hold credentials? Reading them asks too | yes | yes | built-in list per agent |
 | `locked` | Which files may an agent read but never change? | yes | yes | the guard's own files |
 | `rules` | What happens when a rule matches? | stricter only | yes | table below |
-| `verify` | Which commands must pass before a push? | yes | no | none |
+| `verify` | Which commands must pass before a push? | yes, a list | yes, a list per remote | none |
 | `journalDays` | How many days of decisions are kept? `0` turns the journal off | no | yes | 30 |
 | `blacklist` | Which private words must not reach a public repository? | no | yes | none |
 
@@ -59,9 +59,57 @@ Changing a `locked` path is always `deny` and is not a rule; no setting lowers i
 
 - `branches`, `secrets` and `locked` add up. Nothing removes an entry.
 - `rules`: the owner's file sets any level. A project file can only be stricter.
-- `verify` belongs to the project, `journalDays` and `blacklist` to the machine. In the other file they are reported and ignored.
+- `verify`: both lists must pass, the project's first. The owner's file adds steps for one repository and cannot remove a project's step.
+- `journalDays` and `blacklist` belong to the machine. In a project file they are reported and ignored.
 
-A command's project file is the one of the repository the command works on (`git -C`, `cd` or `pushd`), not of the session directory. Every mistake is reported the same way: an unknown key, an unknown rule (the 6.4.0 names point to the new one) or a bad value is ignored, the rest still applies, and the first problem appears at the end of every ask or deny. An invalid `verify` denies the push instead of being ignored.
+A command's project file is the one of the repository the command works on (`git -C`, `cd` or `pushd`), not of the session directory. Every mistake is reported the same way: an unknown key, an unknown rule (the 6.4.0 names point to the new one) or a bad value is ignored, the rest still applies, and the first problem appears at the end of every ask or deny. An invalid `verify` denies the push instead of being ignored, and an owner's file that is not valid JSON denies every push until it is fixed.
+
+## Set up verification for a repository
+
+With `verify` set, an agent cannot push a commit until those commands passed on exactly that content. Without it, nothing is checked.
+
+1. **Choose the commands.** Each one runs from the repository root with `sh -c`, must exit with 0 only on a pass, and must not change a tracked file. Put the fast ones first: the run stops at the first failure. If the project has an end to end check that is one command, add it.
+
+2. **Choose the file.**
+
+   | Situation | File |
+   |---|---|
+   | The commands work for everyone who clones the repository | `.maestro/guard.json` in the repository, committed |
+   | The repository must not carry agent files, or a command needs something only this machine has | the owner's file |
+
+   The project form is the list shown above. The owner's form names the repository by its remote:
+
+   ```json
+   {
+     "verify": {
+       "git.example.com/group/app": ["make test", "~/e2e/app/run.sh"]
+     }
+   }
+   ```
+
+   The key is `host/path`. `git@host:path.git`, `ssh://` and `https://` addresses mean the same repository. The entry applies to every clone on this machine that has such a remote, and to no other repository. An agent cannot edit the owner's file, because the guard locks it: the owner writes it by hand.
+
+3. **Check that it is read.** In the repository, `maestro-guard show` must list the commands under `verify`, name the source (`project` or `user`) and print `(none)` under `problems`.
+
+4. **Check that it blocks.** Before the first run this must answer `"tier":"deny"` with `push-unverified`:
+
+   ```bash
+   maestro-guard check --input '{"tool":"bash","args":{"command":"git push origin my-branch"},"cwd":"/path/to/repo"}'
+   ```
+
+5. **Verify, then push.** Commit first, then run `maestro-guard verify`. The same check now answers `allow`.
+
+Prove the commands once on code that is known to be broken: `verify` must fail there. A check that never failed proves nothing.
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `run: cd ... && maestro-guard verify` | This content has no pass | Run it. An amended or rebased commit with other content needs a new run |
+| `working tree is not clean` | There are uncommitted or untracked files | Commit, or remove them |
+| `verify setting is invalid` | One of the two files has a mistake; the message names it | Fix that file |
+| `the command changes git state before the push` | A commit or switch is on the same line as the push | Run the push as its own command |
+| `verify steps changed or removed` | The branch changes the project's own list | The owner decides |
+
+The pass is stored in the clone's git directory, so another clone needs its own run.
 
 ## Commands
 
@@ -70,7 +118,7 @@ The `maestro-guard` CLI ships with this package (`@ddtcorex/maestro-skills`).
 ```bash
 maestro-guard show [--json]        # effective config, source per field, every problem
 maestro-guard check --input -      # evaluate one { tool, args, cwd } call
-maestro-guard verify [--status]    # run the verify steps, or report whether HEAD has a pass
+maestro-guard verify [--status]    # run the verify steps of both files, or report whether HEAD has a pass
 maestro-guard blacklist [--config <file>] [--staged] [--suggest]
 ```
 
@@ -120,6 +168,8 @@ Antigravity limits:
 - `write-outside` covers the file tools only. `echo x > /etc/x` in a shell command is not caught.
 - The guard sees agent tool calls only. What a human types in a terminal is not gated.
 - A push from a directory the guard cannot read (`cd "$D"`, `cd -`, `popd`) is denied when the session's repository, or one the command names, sets `verify`. With no such repository in sight nothing is raised, because the guard cannot know where the push runs: name the repository with `git -C <path>`.
+- A repository without `verify` in either file is pushed without any check.
+- `maestro-verify-loop` reads the project file only, so it does not run the owner's steps.
 - `locked` and `read-secret` in a shell command are best effort: the guard reads the command, not the disk.
 - `read-secret` sees a file that `grep`, `rg`, `sed` or `awk` is given, not one named inside the program (`sed 'r FILE'`), and not one that `sort`, `jq` or `uniq` prints.
 - `cp` out of a `locked` path is a read only when the destination holds no variable, glob or locked path and its directory is known. Any other `cp` that names a locked path is denied.
