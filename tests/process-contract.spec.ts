@@ -260,4 +260,13 @@ describe('maestro-process contract', () => {
       expect(raw, token).toContain(token)
     expect([...raw.matchAll(/^\d\. (?:Run the (reviewer|verifier)|Make one (fix pass))/gm)].map((m) => m[1] ?? m[2])).toEqual(['reviewer', 'fix pass', 'verifier'])
   })
+
+  it('the README explains every skill, both roles and all verdicts, and its links resolve', () => {
+    const raw = readFileSync(join(PLUGIN, 'README.md'), 'utf8')
+    for (const name of PROCESS) expect(raw, name).toContain(`(skills/${name}/SKILL.md)`)
+    const verdicts = [...role('verifier').matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1])
+    expect([...raw.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1])).toEqual(verdicts)
+    for (const [, link] of raw.matchAll(/\]\(((?!https?:|#)[^)#]+)\)/g)) expect(existsSync(join(PLUGIN, link)), link).toBe(true)
+    expect(readFileSync(join(repoRoot, 'README.md'), 'utf8')).toContain('(plugins/maestro-process/README.md)')
+  })
 })
