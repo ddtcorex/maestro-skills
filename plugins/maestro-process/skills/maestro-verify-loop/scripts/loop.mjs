@@ -10,7 +10,7 @@ import { checkId, compare, deriveChecks, roundVerdict, runChecks } from './gate.
 import { appendRun, enqueue, label, queue, readLines, readState, removeState, report, shouldSample, stateDir, writeState } from './record.mjs'
 import { runMutation } from './mutate.mjs'
 import { staleness } from './stale.mjs'
-import { normalizeRemote, readConfigs, resolve } from './resolve.mjs'
+import { assertTracked, normalizeRemote, readConfigs, resolve } from './resolve.mjs'
 
 function parseArgs(argv) {
   const [command, ...rest] = argv
@@ -102,6 +102,12 @@ function gate({ cwd, flags }) {
   return out
 }
 
+/** A file every clone has: on disk and tracked by git. */
+function isTracked(cwd, rel) {
+  try { assertTracked(cwd, rel) } catch { return false }
+  return existsSync(join(cwd, rel))
+}
+
 const promisesPath = (cwd, path) => (isAbsolute(path) ? path : join(cwd, path))
 
 /** Promises must be the ones registered at the baseline: written before the work, not after the results. */
@@ -110,7 +116,7 @@ function readPromises(cwd, path, eff, registered) {
   let raw, doc
   try { raw = readFileSync(promisesPath(cwd, path), 'utf8'); doc = JSON.parse(raw) } catch { return { ok: false, missing: ['unreadable promises file'] } }
   const commands = eff.checks === 'ci' ? deriveChecks(cwd).commands : eff.checks
-  const { missing } = checkPromises(doc, { commands, exists: (p) => existsSync(join(cwd, p)) })
+  const { missing } = checkPromises(doc, { commands, exists: (p) => isTracked(cwd, p) })
   if (!registered) missing.push('promises not registered at gate --baseline')
   else if (registered.hash !== checkId(raw)) missing.push('promises changed since gate --baseline')
   const runbook = Array.isArray(doc?.promises) && doc.promises.some((p) => typeof p?.runbook === 'string' && typeof p?.feature === 'string')

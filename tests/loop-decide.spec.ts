@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -228,6 +228,28 @@ describe('loop decide', () => {
     expect(ok.promiseGaps).toEqual([])
     writeFileSync(p, JSON.stringify({ promises: [{ text: 'checks pass, weaker', check: 'true' }] }))
     expect(run('decide', '--promises', p)).toMatchObject({ promiseGaps: ['promises changed since gate --baseline'] })
+  })
+
+  it('a runbook promise must name a feature file git tracks', () => {
+    const repo = tmpRepo()
+    const state = mkdtempSync(join(tmpdir(), 'loop-state-'))
+    writeFileSync(join(state, 'user.json'), JSON.stringify({ mode: 'full', maxMode: 'full' }))
+    writeLoopConfig(repo, { checks: ['true'] })
+    writeFileSync(join(repo, '.gitignore'), 'rb/\n')
+    mkdirSync(join(repo, 'rb', 'features'), { recursive: true })
+    writeFileSync(join(repo, 'rb', 'features', 'login.md'), 'log in\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'config')
+    const env = { ...process.env, MAESTRO_LOOP_STATE: state, MAESTRO_LOOP_USER_CONFIG: join(state, 'user.json') }
+    const run = (cmd: string, ...a: string[]) => JSON.parse(execFileSync('node', [loopScript, cmd, '--base', 'master', ...a], { cwd: repo, encoding: 'utf8', env }))
+    const p = join(state, 'p.json')
+    writeFileSync(p, JSON.stringify({ promises: [{ text: 'login works', runbook: 'rb', feature: 'login' }] }))
+    run('gate', '--baseline', '--promises', p)
+    expect(run('decide', '--promises', p)).toMatchObject({ promiseGaps: ['runbook rb feature login'], reasons: expect.arrayContaining(['F12-entry']) })
+    git(repo, 'add', '-f', 'rb')
+    git(repo, 'commit', '-q', '-m', 'runbook')
+    run('gate', '--baseline', '--promises', p)
+    expect(run('decide', '--promises', p).promiseGaps).toEqual([])
   })
 
   it('a runbook promise cannot point outside the repository', () => {

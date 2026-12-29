@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import guardPlugin from '../../plugins/maestro-guard/src/dsh.js'
@@ -196,5 +197,19 @@ describe('apply() fail-closed matrix (spec §9.4)', () => {
     const res: any = await handler(pushCall(withAgent), next)
     expect(res).toEqual({ kind: 'allow' })
     expect(await lastEntry()).toMatchObject({ tier: 'ask', outcome: 'granted' })
+  })
+})
+
+describe('guard apply() project settings', () => {
+  it('applies the settings of the repository a command works on, not of the session directory', async () => {
+    const repo = await mkdtemp(join(tmpdir(), 'guard-apply-repo-'))
+    await mkdir(join(repo, '.maestro'))
+    await writeFile(join(repo, '.maestro', 'guard.json'), JSON.stringify({ branches: ['dev'] }))
+    execFileSync('git', ['init', '-q', '-b', 'dev'], { cwd: repo })
+    execFileSync('git', ['add', '.'], { cwd: repo })
+    const { handler } = await applied()
+    const call = (command: string) => handler({ name: 'bash', args: { command }, agent: { session: { header: { cwd: home } } } }, next)
+    expect(await call(`git -C ${repo} push origin dev`)).toMatchObject({ kind: 'deny', reason: expect.stringContaining('push-protected') })
+    expect(await call('git push origin dev')).toEqual({ kind: 'allow' })
   })
 })

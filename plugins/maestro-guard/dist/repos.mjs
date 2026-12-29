@@ -52,21 +52,18 @@ function gitDir(seg, base) {
     return dir;
 }
 /**
- * Working directory of each segment, following `cd` and `git -C` in order.
- * `undefined` when it cannot be read (a variable, `cd -`, `pushd`).
+ * Working directory of each segment, following `cd`, `pushd` and `git -C` in order.
+ * `undefined` when it cannot be read (a variable, `cd -`, `popd`).
  */
 export function segmentDirs(segs, cwd) {
     let cur = cwd;
     return segs.map((seg) => {
         const verb = baseName(seg.verb);
-        if (verb === 'cd' || verb === 'pushd') {
-            if (verb === 'pushd') {
-                cur = undefined;
-                return undefined;
-            }
-            const target = resolveDir(seg.argv[1], cur);
-            cur = target;
-            return target;
+        if (verb === 'cd' || verb === 'pushd' || verb === 'popd') {
+            // Options come first, as in `cd -P dir`; `cd -`, `popd` and `pushd -n` stay unreadable.
+            const target = seg.argv.slice(1).find((word) => word === '-' || !/^[-+]./.test(word));
+            cur = verb === 'popd' || (verb === 'pushd' && seg.argv.includes('-n')) ? undefined : resolveDir(target, cur);
+            return cur;
         }
         if (verb === 'git') {
             const dir = gitDir(seg, cur);
@@ -134,7 +131,7 @@ export function targetRepos(call) {
 function commandNamesUnreadableDir(segs, dirs) {
     return segs.some((seg, i) => {
         const verb = baseName(seg.verb);
-        if ((verb === 'cd' || verb === 'pushd') && dirs[i] === undefined)
+        if ((verb === 'cd' || verb === 'pushd' || verb === 'popd') && dirs[i] === undefined)
             return true;
         if (hasUnreadableGitC(seg) && dirs[i] === undefined)
             return true;

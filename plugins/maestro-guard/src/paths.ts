@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, normalize } from 'node:path'
 import { journalLockPath, journalPath } from './journal.js'
@@ -137,16 +138,36 @@ function escapeRegExp(s: string): string {
 }
 
 /**
- * True when `text` names one of the configured paths on a whole path segment:
- * `.env.production` does not match `.env.production.example`.
+ * True when `before`, the text up to a root-relative name, ends in a folder that is
+ * plainly not `root`: `sub/` is, `./` or a folder holding a variable or `..` is not.
  */
-export function matchesConfiguredPath(text: string, entries: string[], roots: string[] = []): boolean {
+function inOtherFolder(before: string, root: string): boolean {
+  const folder = /(?:^|[\s=])([\w./][\w./-]*\/)$/.exec(before)?.[1]
+  if (folder === undefined || folder.split('/').includes('..')) return false
+  const path = resolve('/', folder)
+  if (!folder.startsWith('/')) return path !== '/' && !root.endsWith(path)
+  try {
+    return realpathSync(path) !== root
+  } catch {
+    return path !== root
+  }
+}
+
+/**
+ * True when `text` names one of the configured paths on a whole path segment:
+ * `.env.production` does not match `.env.production.example`. With `rooted`, an
+ * entry of one repository does not match the same name in another folder.
+ */
+export function matchesConfiguredPath(text: string, entries: string[], roots: string[] = [], rooted = false): boolean {
   if (!text) return false
   for (const entry of entries) {
     if (typeof entry !== 'string' || entry === '') continue
     for (const spelling of configuredSpellings(entry, roots)) {
-      const re = new RegExp(`(^|[^A-Za-z0-9._-])${escapeRegExp(spelling)}(?![A-Za-z0-9._-])`)
-      if (re.test(text)) return true
+      const re = new RegExp(`(?<![A-Za-z0-9._-])${escapeRegExp(spelling)}(?![A-Za-z0-9._-])`, 'g')
+      const root = rooted && entry.endsWith('/' + spelling) ? entry.slice(0, -spelling.length - 1) : undefined
+      for (const match of text.matchAll(re)) {
+        if (root === undefined || !inOtherFolder(text.slice(0, match.index), root)) return true
+      }
     }
   }
   return false
@@ -158,9 +179,10 @@ export function matchesConfiguredPathTarget(
   cwd: string | undefined,
   entries: string[],
   roots: string[] = [],
+  rooted = false,
 ): boolean {
   if (!target || typeof target !== 'string') return false
-  if (matchesConfiguredPath(target, entries, roots)) return true
+  if (matchesConfiguredPath(target, entries, roots, rooted)) return true
   const resolved = resolve(expandHome(cwd ?? process.cwd()), expandHome(target.trim()))
   for (const entry of entries) {
     if (typeof entry !== 'string' || entry === '') continue

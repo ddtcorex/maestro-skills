@@ -204,6 +204,15 @@ const BARE_FLAGS: Record<string, readonly string[]> = {
   ],
 }
 
+/** `git push` options whose value may be the next word. */
+const PUSH_VALUE_FLAGS = ['--push-option', '--receive-pack', '--exec', '--repo', '--recurse-submodules']
+
+/** True when `word` is a push option that takes the next word; git also accepts a shortened long option. */
+function takesPushValue(word: string): boolean {
+  if (word.startsWith('--')) return word.length > 2 && PUSH_VALUE_FLAGS.some((flag) => flag.startsWith(word))
+  return /^-[^-o]*o$/.test(word)
+}
+
 type TokKind = 'word' | 'sep' | 'redir' | 'target'
 
 interface Tok {
@@ -633,13 +642,15 @@ function buildSegment(source: string, toks: Tok[], exhausted: boolean): Segment 
     else if (t.kind === 'target' || looksLikePath(t.text)) paths.push(t.text)
   }
   const sub = subcommandIndex(toks, verb)
-  const refspecs =
-    sub.index < 0
-      ? []
-      : toks
-          .slice(sub.index + 1)
-          .filter((t) => t.kind === 'word' && !t.text.startsWith('-'))
-          .map((t) => t.text)
+  const isPush = sub.index >= 0 && commandBase(verb ?? '') === 'git' && toks[sub.index].text === 'push'
+  const refspecs: string[] = []
+  for (let i = sub.index + 1; sub.index >= 0 && i < toks.length; i++) {
+    const t = toks[i]
+    if (t.kind !== 'word') continue
+    if (!t.text.startsWith('-')) refspecs.push(t.text)
+    // An unquoted variable may expand to more words than the value, so it stays visible.
+    else if (isPush && takesPushValue(t.text) && toks[i + 1]?.kind === 'word' && !toks[i + 1].expandable) i++
+  }
   const ambiguous =
     exhausted ||
     sub.unknownOption ||

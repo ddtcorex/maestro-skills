@@ -338,4 +338,58 @@ describe('push-unverified', () => {
     await verifyNow(f.repo, f.env)
     expect((await evaluateCall(push, { env: f.env })).level).toBe('allow')
   })
+
+  it('denies an unverified push after pushd', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    const push = { tool: 'bash', args: { command: `pushd ${f.repo} && git push origin f` }, cwd: f.base }
+    expect((await evaluateCall(push, { env: f.env })).top.map((v) => v.ruleId)).toEqual(['push-unverified'])
+    await verifyNow(f.repo, f.env)
+    expect((await evaluateCall(push, { env: f.env })).level).toBe('allow')
+  })
+
+  it('denies a push from an unreadable directory when a repository the command names needs verify', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    await verifyNow(f.repo, f.env)
+    for (const command of ['cd "$D" && git push origin f', 'cd "$D" && timeout 60 git push origin f', 'cd - && git push origin f']) {
+      const ev = await check(f, command)
+      expect(ev.top.map((v) => v.ruleId), command).toEqual(['push-unverified'])
+      expect(ev.reason).toContain('directory')
+    }
+    const named = { tool: 'bash', args: { command: `cd ${f.repo} && git status; cd "$D" && git push origin f` }, cwd: f.base }
+    expect((await evaluateCall(named, { env: f.env })).level).toBe('deny')
+    expect((await check(f, 'cd "$D" && git push origin --delete f')).findings.map((v) => v.ruleId)).not.toContain('push-unverified')
+  })
+
+  it('raises no push-unverified for an unreadable directory without verify in sight', async () => {
+    const f = await fixture()
+    expect((await check(f, 'cd "$D" && git push origin f')).findings.map((v) => v.ruleId)).not.toContain('push-unverified')
+  })
+
+  it('follows a cd into a literal variable', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    const push = { tool: 'bash', args: { command: `D=${f.repo}; cd "$D" && git push origin f` }, cwd: f.base }
+    expect((await evaluateCall(push, { env: f.env })).level).toBe('deny')
+  })
+
+  it('does not follow pushd -n, which stays in place', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    expect((await check(f, `pushd -n ${f.base} && git push origin f`)).level).toBe('deny')
+  })
+
+  it('follows a cd with an option', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    const push = { tool: 'bash', args: { command: `cd -P ${f.repo} && git push origin f` }, cwd: f.base }
+    expect((await evaluateCall(push, { env: f.env })).level).toBe('deny')
+  })
+
+  it('does not read a push option value as the remote', async () => {
+    const f = await fixture({ baseGuard: VERIFY, branchGuard: VERIFY })
+    await verifyNow(f.repo, f.env)
+    for (const option of ['-o ci.skip', '-uo ci.skip', '--push-option ci.skip', '--push-option=ci.skip', '--receive-pack rp']) {
+      expect((await check(f, `git push ${option} origin f`)).level, option).toBe('allow')
+    }
+    git(f.repo, 'commit', '-q', '--allow-empty', '-m', 'same tree')
+    git(f.repo, 'branch', 'g', 'master')
+    expect((await check(f, 'git push -o -o origin g')).level).toBe('deny')
+  })
 })

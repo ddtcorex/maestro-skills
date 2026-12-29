@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { Journal, type AskOutcome } from './journal.js'
 import { redact } from './redact.js'
-import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, type GuardConfig, type GuardResolution } from './config.js'
+import { DEFAULT_CONFIG, guardDisabled, loadGuardConfig, type GuardConfig } from './config.js'
 import { branchOf, evaluateCall, type Finding } from './evaluate.js'
 import { applyStatusTools } from './status-tool.js'
 import type { GuardToolExecution, GuardPreToolDecision } from './augment.js'
@@ -14,8 +14,8 @@ export const DSH_SURFACE = 'dsh'
 
 export interface GuardDeps {
   journal: Journal
+  /** Fixed config for tests; by default each call loads the settings of the repositories it works on. */
   readConfig?: (cwd?: string) => Promise<GuardConfig>
-  readResolution?: (cwd?: string) => Promise<GuardResolution>
   branchOf?: (dir: string) => string | undefined
   requestApproval: (req: { agent?: unknown; toolName: string; callId?: string; reason: string; signal?: AbortSignal }) => Promise<AskOutcome | ApprovalResult>
   now?: () => number
@@ -115,12 +115,10 @@ export function createGuardHandler(deps: GuardDeps) {
     const args = exec.args ?? exec.arguments
     const cwd = exec.agent?.session?.header?.cwd
     const session = exec.agent?.session?.id
-    const resolved = deps.readResolution
-      ? await deps.readResolution(cwd).catch(() => ({ config: DEFAULT_CONFIG, problems: [] as string[] }))
-      : { config: await (deps.readConfig?.(cwd) ?? Promise.resolve(DEFAULT_CONFIG)).catch(() => DEFAULT_CONFIG), problems: [] as string[] }
+    const config = await deps.readConfig?.(cwd).catch(() => DEFAULT_CONFIG)
     const evaluation = await evaluateCall(
       { tool, args, cwd },
-      { surface, env: process.env, config: resolved.config, problems: resolved.problems, branchOfFn: deps.branchOf ?? branchOf },
+      { surface, env: process.env, config, branchOfFn: deps.branchOf ?? branchOf },
     )
     if (evaluation.level === 'allow') {
       // In-memory only: the count is what the periodic flush below persists, so
@@ -198,9 +196,7 @@ export default {
         return { outcome: 'error', note: message }
       }
     }
-    const readResolution = (cwd?: string): Promise<GuardResolution> =>
-      loadGuardConfig({ cwd: cwd ?? process.cwd(), surface: DSH_SURFACE })
-    const handler = createGuardHandler({ journal, readResolution, branchOf, requestApproval, surface: DSH_SURFACE })
+    const handler = createGuardHandler({ journal, branchOf, requestApproval, surface: DSH_SURFACE })
     ctx.effect(() => ctx.on('tools/pre-execute', handler as any))
     // DSH-only self-kill guard: deny shell commands that would kill or restart
     // the dsh web process this session runs inside; the model uses

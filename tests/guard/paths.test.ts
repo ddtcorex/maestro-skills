@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, symlink } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
 import { join, dirname, sep } from 'node:path'
 import {
@@ -8,6 +8,7 @@ import {
   isBlockedPath,
   isOutsideCwd,
   isRuntimeSpillPath,
+  matchesConfiguredPath,
 } from '../../plugins/maestro-guard/src/paths.js'
 
 /**
@@ -116,5 +117,26 @@ describe('isRuntimeSpillPath', () => {
     expect(isRuntimeSpillPath(join(tmpdir(), 'dsh-spill-abc'))).toBe(true)
     expect(isRuntimeSpillPath(join(tmpdir(), 'scratch.txt'))).toBe(false)
     expect(isRuntimeSpillPath('')).toBe(false)
+  })
+})
+
+describe('configured paths relative to a repository root', () => {
+  const names = (text: string) => matchesConfiguredPath(text, ['/x/repo/a'], ['/x/repo'], true)
+
+  it('names the entry, not the same name in another folder', () => {
+    for (const text of ['sub/a', './sub/a', '/x/repo/sub/a', '/tmp/a', '--file=sub/a']) expect(names(text), text).toBe(false)
+  })
+
+  it('names the entry through a symlink to the repository', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'paths-link-')))
+    await mkdir(join(dir, 'repo'))
+    await symlink(join(dir, 'repo'), join(dir, 'link'))
+    expect(matchesConfiguredPath(join(dir, 'link', 'a'), [join(dir, 'repo', 'a')], [join(dir, 'repo')], true)).toBe(true)
+  })
+
+  it('still names the entry in every spelling that can reach it', () => {
+    for (const text of ['a', './a', '--file=a', 'repo/a', '/x/repo/a', '../a', 'sub/../a', '$PWD/a', '"$D"/a', '$(pwd)/a', '*/a', '~/repo/a', 'a/b']) {
+      expect(names(text), text).toBe(true)
+    }
   })
 })
