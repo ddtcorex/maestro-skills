@@ -256,7 +256,7 @@ describe('maestro-process contract', () => {
 
   it('maestro-execute starts both roles, in order, on every surface', () => {
     const raw = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
-    for (const token of ['references/reviewer.md', 'references/verifier.md', '`Agent`', '`subagent`', '`spawn_agent`', '`invoke_subagent`', 'git status --porcelain --branch', 'A `failed` verdict is not done', 'another family', 'There is no second review'])
+    for (const token of ['references/reviewer.md', 'references/verifier.md', '`Agent`', '`subagent`', '`spawn_agent`', '`invoke_subagent`', 'git status --porcelain --branch', 'A `failed` verdict is not done', 'a second command can read', 'the verifier\'s verdict with its head SHA', 'never guess a model name', 'another family', 'There is no second review'])
       expect(raw, token).toContain(token)
     expect([...raw.matchAll(/^\d\. (?:Run the (reviewer|verifier)|Make one (fix pass))/gm)].map((m) => m[1] ?? m[2])).toEqual(['reviewer', 'fix pass', 'verifier'])
   })

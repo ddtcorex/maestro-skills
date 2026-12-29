@@ -60,12 +60,12 @@ Model:
 - Reviewer: the strongest model you can start, from another family than the writer's when there is a choice.
 - Verifier: a mid-tier model. It follows instructions and reports; it does not judge design.
 - A surface that cannot choose uses its session model.
-- Name the writer's and the reviewer's model in your report, and say so when they are the same.
+- Name the writer's and the reviewer's model in your report, and say so when they are the same. Take the names from the tool or the session; never guess a model name, write "unknown".
 - A company or client repo never goes to a provider the session does not already use, unless the owner agrees. Another family does not outrank this.
 
 Around each role, record `git rev-parse HEAD` and `git status --porcelain --branch` before and after. Any difference voids the result, and you report it. An answer for another head SHA does not count. The two roles never run at the same time: they share one checkout, its ports and its database.
 
-1. Finish and commit the work.
+1. Finish and commit the work. Create the scratch folder outside the repo and check that a second command can read a file the first one wrote there: some agents give each command its own `/tmp`.
 2. Run the reviewer on that head. This is the one review of the branch.
 3. Rerun each finding's command and drop what does not reproduce. Every finding must carry the command and its output, and must be rerun before it is kept. State the user visible intent the finding breaks.
 4. Make one fix pass for Critical and Important findings, test first. There is no second review.
@@ -78,7 +78,7 @@ Grade each finding by what a person using the software gets if it ships, not by 
 
 ## Finish
 
-The final message lists every ruling you made and every deferred minor, says what was verified and what was not, and stops. Push and open a pull request only when asked, naming the repository explicitly; the pull request body carries the same rulings and deferred minors, so they outlive this session. Never merge.
+The final message gives the verifier's verdict with its head SHA and the models used, lists every ruling you made and every deferred minor, says what was verified and what was not, and stops. Push and open a pull request only when asked, naming the repository explicitly; the pull request body carries the same rulings and deferred minors, so they outlive this session. Never merge.
 
 ## Rationalizations
 
