@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DEFAULT_CONFIG, parseVerify, resolveGuardConfig } from '../../plugins/maestro-guard/src/config.js'
+import { DEFAULT_CONFIG, normalizeRemote, parseVerify, resolveGuardConfig } from '../../plugins/maestro-guard/src/config.js'
 import { defaultProtectedPaths, guardConfigPaths } from '../../plugins/maestro-guard/src/paths.js'
 
 describe('guard defaults', () => {
@@ -48,5 +48,16 @@ describe('parseVerify', () => {
     expect(parseVerify([])).toHaveProperty('error')
     expect(parseVerify('make test')).toHaveProperty('error')
     expect(parseVerify(['a', 'a'])).toHaveProperty('error')
+  })
+})
+
+describe('normalizeRemote', () => {
+  it.each([
+    'git@git.example.com:group/app.git',
+    'ssh://git@git.example.com:2222/group/app.git',
+    'https://user:token@Git.example.com/group/app/',
+    'git.example.com/group/app',
+  ])('reads %s as one repository', (url) => {
+    expect(normalizeRemote(url)).toBe('git.example.com/group/app')
   })
 })

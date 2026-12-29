@@ -3,7 +3,7 @@ import { closeSync, openSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseVerify } from './config.js'
+import { addSteps, ownerVerify, parseVerify, type VerifySetting } from './config.js'
 
 export interface Receipt {
   version: 1
@@ -125,20 +125,23 @@ async function pruneReceipts(dir: string): Promise<void> {
   }
 }
 
-function readProjectVerify(root: string): { steps?: string[]; error?: string } {
+/** The project's steps in the working copy, or undefined when it sets none. */
+function readProjectVerify(root: string): VerifySetting | undefined {
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(join(root, '.maestro', 'guard.json'), 'utf8'))
   } catch (e) {
-    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return { error: 'no .maestro/guard.json with verify steps' }
+    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined
     return { error: `.maestro/guard.json is not valid JSON: ${(e as Error).message}` }
   }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { error: '.maestro/guard.json must be a JSON object' }
   const verify = (raw as Record<string, unknown>).verify
-  if (verify === undefined) return { error: 'no verify steps in .maestro/guard.json' }
-  const parsed = parseVerify(verify)
-  if ('error' in parsed) return { error: parsed.error }
-  return { steps: parsed.steps }
+  return verify === undefined ? undefined : parseVerify(verify)
+}
+
+function readVerify(root: string, env: NodeJS.ProcessEnv): VerifySetting {
+  return addSteps(readProjectVerify(root), ownerVerify(root, env))
+    ?? { error: 'no verify steps in .maestro/guard.json, and none for this remote in the owner config' }
 }
 
 /**
@@ -155,9 +158,9 @@ export async function runVerify(
     opts.print('verify: not a git repository')
     return 2
   }
-  const verify = readProjectVerify(root)
-  if (verify.error !== undefined || verify.steps === undefined) {
-    opts.print(`verify: ${verify.error ?? 'invalid verify'}`)
+  const verify = readVerify(root, opts.env)
+  if ('error' in verify) {
+    opts.print(`verify: ${verify.error}`)
     return 2
   }
   const dirty = gitLine(root, ['status', '--porcelain', '--untracked-files=normal'])
@@ -212,12 +215,12 @@ export async function runVerify(
 }
 
 /** Whether HEAD's tree has a pass. */
-export function verifyStatus(repo: string): { tree?: string; receipt?: Receipt; error?: string } {
+export function verifyStatus(repo: string, env: NodeJS.ProcessEnv = process.env): { tree?: string; receipt?: Receipt; error?: string } {
   const root = gitLine(repo, ['rev-parse', '--show-toplevel'])
   if (!root) return { error: 'not a git repository' }
   const tree = gitLine(root, ['rev-parse', 'HEAD^{tree}'])
   if (!tree) return { error: 'no HEAD commit' }
-  const verify = readProjectVerify(root)
-  if (verify.error !== undefined || verify.steps === undefined) return { tree }
+  const verify = readVerify(root, env)
+  if ('error' in verify) return { tree }
   return { tree, receipt: readReceipt(root, tree, verify.steps) }
 }

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseVerify } from './config.mjs';
+import { addSteps, ownerVerify, parseVerify } from './config.mjs';
 import { readReceipt } from './verify.mjs';
 import { stripQuoted } from './parse.mjs';
 import { RAW_GIT_PUSH } from './rules.mjs';
@@ -103,9 +103,9 @@ function remoteHeads(repo, branches) {
     const remotes = gitOut(repo, ['remote'])?.split('\n').filter(Boolean) ?? [];
     return remotes.map((remote) => remoteBase(repo, remote, branches)).filter((c) => c !== undefined);
 }
-/** True when the working copy, HEAD or a remote base of the repository at `root` sets `verify`. */
-function requiresVerify(root, branches) {
-    return workingCopyHasVerify(root)
+/** True when the owner's file, the working copy, HEAD or a remote base sets `verify` for the repository at `root`. */
+function requiresVerify(root, branches, env) {
+    return ownerVerify(root, env) !== undefined || workingCopyHasVerify(root)
         || ['HEAD', ...remoteHeads(root, branches)].some((ref) => readGuardAt(root, ref).kind !== 'none');
 }
 /** True when the push only deletes remote refs, so it carries no commit to verify. */
@@ -117,12 +117,13 @@ function onlyDeletes(seg) {
 }
 /**
  * Check every `git push` in the command for a verification receipt on the
- * pushed commit's tree. Returns at most one verdict for the rule.
+ * pushed commit's tree, for the project's steps and the owner's together.
+ * Returns at most one verdict for the rule.
  *
  * A push from a directory that cannot be read is judged by `cwd` and every
  * directory the command does name: denied when one of them needs `verify`.
  */
-export function checkPushes(segs, dirs, branches = ['master', 'main'], cwd) {
+export function checkPushes(segs, dirs, branches = ['master', 'main'], cwd, env = process.env) {
     let best;
     const offer = (v) => {
         if (best === undefined || (v.tier === 'deny' && best.tier !== 'deny'))
@@ -138,7 +139,7 @@ export function checkPushes(segs, dirs, branches = ['master', 'main'], cwd) {
             if (plain && onlyDeletes(seg))
                 continue;
             const roots = new Set([cwd, ...dirs].map((d) => d && gitOut(d, ['rev-parse', '--show-toplevel'])));
-            if ([...roots].some((r) => r && requiresVerify(r, branches))) {
+            if ([...roots].some((r) => r && requiresVerify(r, branches, env))) {
                 offer({
                     ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
                     message: 'the directory of the push cannot be read; name the repository with git -C <path>',
@@ -149,7 +150,8 @@ export function checkPushes(segs, dirs, branches = ['master', 'main'], cwd) {
         const root = gitOut(dir, ['rev-parse', '--show-toplevel']);
         if (!root)
             continue;
-        const required = () => requiresVerify(root, branches);
+        const owner = ownerVerify(root, env);
+        const required = () => requiresVerify(root, branches, env);
         if (!plain) {
             if (required()) {
                 offer({
@@ -232,24 +234,29 @@ export function checkPushes(segs, dirs, branches = ['master', 'main'], cwd) {
         let denied;
         for (const commit of commits) {
             const guard = readGuardAt(root, commit);
-            if (guard.kind === 'invalid') {
+            const pushedSteps = guard.kind === 'steps' ? guard.steps : undefined;
+            const wanted = guard.kind === 'invalid'
+                ? { error: guard.error }
+                : addSteps(pushedSteps && { steps: pushedSteps }, owner);
+            if (wanted !== undefined && 'error' in wanted) {
                 denied ??= {
                     ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
-                    message: `verify setting is invalid: ${guard.error}`,
+                    message: `verify setting is invalid: ${wanted.error}`,
                 };
                 continue;
             }
-            const pushedSteps = guard.kind === 'steps' ? guard.steps : undefined;
-            if (pushedSteps !== undefined) {
-                if (baseSteps !== undefined && !sameSteps(pushedSteps, baseSteps))
-                    askChanged = true;
+            if (wanted !== undefined) {
                 const tree = gitOut(root, ['rev-parse', '--verify', '--quiet', `${commit}^{tree}`]);
-                if (!tree || !readReceipt(root, tree, pushedSteps)) {
+                if (!tree || !readReceipt(root, tree, wanted.steps)) {
                     denied ??= {
                         ruleId: 'push-unverified', tier: 'deny', target: seg.raw,
                         message: `run: cd ${root} && ${verifyBin()} verify`,
                     };
                 }
+            }
+            if (pushedSteps !== undefined) {
+                if (baseSteps !== undefined && !sameSteps(pushedSteps, baseSteps))
+                    askChanged = true;
             }
             else if (baseGuard.kind !== 'none') {
                 // Removed verify compared with the base, or base had an invalid one.

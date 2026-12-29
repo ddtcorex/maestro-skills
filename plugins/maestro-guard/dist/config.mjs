@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_TIERS, RENAMED_RULES, RULE_IDS } from './rules.mjs';
 import { defaultProtectedPaths, guardConfigPaths } from './paths.mjs';
 import { TIERS } from './tiers.mjs';
+const OWNER_VERIFY_SHAPE = 'owner config verify must be an object of remote to commands';
 /** Accepts a non-empty array of non-empty, distinct strings; anything else is an error. */
 export function parseVerify(raw) {
     if (!Array.isArray(raw) || raw.length === 0)
@@ -157,7 +158,16 @@ function applyList(raw, key, scope, config, sources, problems, projectRoot) {
 }
 function applyVerify(raw, scope, config, sources, problems) {
     if (scope === 'user') {
-        problems.push('user config verify is project-only; ignored');
+        // Applied per repository by ownerVerify(); only the mistakes are reported here.
+        if (!isPlainObject(raw)) {
+            problems.push(OWNER_VERIFY_SHAPE);
+            return;
+        }
+        for (const [remote, steps] of Object.entries(raw)) {
+            const parsed = parseVerify(steps);
+            if ('error' in parsed)
+                problems.push(`owner config verify for ${remote}: ${parsed.error}`);
+        }
         return;
     }
     config.verify = parseVerify(raw);
@@ -288,6 +298,66 @@ export function repoRoot(cwd) {
         return undefined;
     }
 }
+/** `git@host:group/app.git`, `ssh://`, `https://` and `host/group/app` all give `host/group/app`. */
+export function normalizeRemote(url) {
+    const scheme = /^[a-z][a-z0-9+.-]*:\/\//i;
+    const bare = scheme.test(url)
+        ? url.replace(scheme, '').replace(/^[^/]*@/, '').replace(/^([^/:]+):\d+/, '$1')
+        : url.replace(/^[^/@]*@/, '').replace(/^([^/:]+):/, '$1/');
+    return bare.replace(/\/+$/, '').replace(/\.git$/, '').toLowerCase();
+}
+/**
+ * The verification steps the owner's file sets for this repository, matched by
+ * the URL of any of its remotes. Undefined when it sets none. A file that
+ * cannot be read as intended is an error, so a typo never turns the check off.
+ */
+export function ownerVerify(root, env = process.env) {
+    const path = userConfigPath(env);
+    if (!existsSync(path))
+        return undefined;
+    let raw;
+    try {
+        raw = JSON.parse(readFileSync(path, 'utf8'));
+    }
+    catch (e) {
+        return { error: `owner config ${path} is not valid JSON: ${e.message}` };
+    }
+    const verify = isPlainObject(raw) ? raw.verify : undefined;
+    if (verify === undefined)
+        return undefined;
+    if (!isPlainObject(verify))
+        return { error: OWNER_VERIFY_SHAPE };
+    let urls;
+    try {
+        urls = execFileSync('git', ['config', '--get-regexp', '^remote\\..*\\.(push)?url$'], {
+            cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+        });
+    }
+    catch {
+        return undefined; // no remote
+    }
+    const remotes = new Set(urls.split('\n').map((line) => normalizeRemote(line.slice(line.indexOf(' ') + 1))));
+    let found;
+    for (const [remote, value] of Object.entries(verify)) {
+        if (!remotes.has(normalizeRemote(remote)))
+            continue;
+        const parsed = parseVerify(value);
+        if ('error' in parsed)
+            return { error: `owner config verify for ${remote}: ${parsed.error}` };
+        found = addSteps(found, parsed);
+    }
+    return found;
+}
+/** Both lists must pass: the first one, then the steps only the second one has. */
+export function addSteps(first, second) {
+    if (first === undefined || second === undefined)
+        return first ?? second;
+    if ('error' in first)
+        return first;
+    if ('error' in second)
+        return second;
+    return { steps: [...new Set([...first.steps, ...second.steps])] };
+}
 /** Project policy path at the repository root of `cwd`, or undefined outside a repository. */
 export function projectConfigPath(cwd) {
     const root = repoRoot(cwd);
@@ -380,9 +450,11 @@ export async function loadGuardConfig(options = {}) {
         }
     }
     const layers = options.projects ? [...options.projects] : [];
+    let owner;
     if (!options.projects) {
         const root = repoRoot(cwd);
         if (root) {
+            owner = ownerVerify(root, env);
             const layer = readProjectLayer(root, problems);
             if (layer)
                 layers.push(layer);
@@ -394,5 +466,9 @@ export async function loadGuardConfig(options = {}) {
         user,
         projects: layers,
     });
+    if (owner !== undefined) {
+        resolved.config.verify = addSteps(resolved.config.verify, owner);
+        resolved.sources.verify = 'user';
+    }
     return { ...resolved, problems: [...problems, ...resolved.problems] };
 }

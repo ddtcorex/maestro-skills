@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- The owner's guard file can set `verify` steps per repository, named by its remote, for a repository that must not carry `.maestro/guard.json`. They are added to the project's own steps.
+- `guard-setup` explains step by step how to set up verification for a repository and what each deny message means.
+
+### Changed
+
+- An owner's guard file that is not valid JSON, or has an invalid `verify`, now denies the push instead of leaving the check out.
+
 ## [7.7.1] - 2026-12-29
 
 ### Fixed
