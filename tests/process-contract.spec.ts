@@ -232,5 +232,41 @@ describe('maestro-process contract', () => {
     // A tail alone hides a failure printed earlier: keep the exit status and the log path.
     expect(exec).toMatch(/exit status/i)
   })
-})
 
+  const role = (name: string) => readFileSync(skillPath('maestro-execute', 'references', `${name}.md`), 'utf8')
+
+  it('the reviewer and verifier briefs are surface neutral and share the evidence rules', () => {
+    for (const name of ['reviewer', 'verifier']) {
+      const raw = role(name)
+      expect(raw, name).not.toMatch(/claude|codex|opencode|antigravity|\bdsh\b|\bagy\b|subagent|spawn_agent|opus|sonnet|haiku|\bgpt\b|gemini/i)
+      for (const token of ['head SHA', 'exit status', 'scratch folder', 'Never edit source, never commit, never push, never change branches']) expect(raw, `${name}: ${token}`).toContain(token)
+    }
+  })
+
+  it('a reviewer finding carries its proof, and no findings is an answer', () => {
+    const raw = role('reviewer')
+    for (const token of ['file:line', 'exact command', 'output seen', 'output the intent requires', 'Leave out anything you did not run', 'No findings', 'full commit messages']) expect(raw, token).toContain(token)
+  })
+
+  it('the verifier has exactly five verdicts and never fixes', () => {
+    const raw = role('verifier')
+    expect([...raw.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1])).toEqual(['live', 'tests-only', 'static-only', 'blocked', 'failed'])
+    for (const token of ['Never fix', 'not checked', '.maestro/verification/']) expect(raw, token).toContain(token)
+  })
+
+  it('maestro-execute starts both roles, in order, on every surface', () => {
+    const raw = readFileSync(skillPath('maestro-execute', 'SKILL.md'), 'utf8')
+    for (const token of ['references/reviewer.md', 'references/verifier.md', '`Agent`', '`subagent`', '`spawn_agent`', '`invoke_subagent`', 'git status --porcelain --branch', 'A `failed` verdict is not done', 'a second command can read', 'the verifier\'s verdict with its head SHA', 'an alias is not proof of the model', 'another family', 'There is no second review'])
+      expect(raw, token).toContain(token)
+    expect([...raw.matchAll(/^\d\. (?:Run the (reviewer|verifier)|Make one (fix pass))/gm)].map((m) => m[1] ?? m[2])).toEqual(['reviewer', 'fix pass', 'verifier'])
+  })
+
+  it('the README explains every skill, both roles and all verdicts, and its links resolve', () => {
+    const raw = readFileSync(join(PLUGIN, 'README.md'), 'utf8')
+    for (const name of PROCESS) expect(raw, name).toContain(`(skills/${name}/SKILL.md)`)
+    const verdicts = [...role('verifier').matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1])
+    expect([...raw.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1])).toEqual(verdicts)
+    for (const [, link] of raw.matchAll(/\]\(((?!https?:|#)[^)#]+)\)/g)) expect(existsSync(join(PLUGIN, link)), link).toBe(true)
+    expect(readFileSync(join(repoRoot, 'README.md'), 'utf8')).toContain('(plugins/maestro-process/README.md)')
+  })
+})

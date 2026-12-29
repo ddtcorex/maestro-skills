@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `maestro-execute` ends a plan run with a reviewer and then a verifier, each started from a brief file with the caller's own subagent tool.
+- `maestro-process` has a README: the path from a request to a pull request, what starts each skill, and how the reviewer and verifier work.
+
 ## [7.6.0] - 2026-12-29
 
 ### Added
