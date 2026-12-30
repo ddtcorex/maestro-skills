@@ -66,3 +66,37 @@ describe('destroy-data', () => {
     expect(verdicts.map((v) => v.ruleId).sort()).toEqual(['deploy', 'destroy-data'])
   })
 })
+
+describe('ordinary spellings of the same commands', () => {
+  it.each([
+    ['ssh h -t \'govard deploy production\'', 'deploy'], ['npx dep deploy production', 'deploy'],
+    ['composer exec dep deploy production', 'deploy'], ['my-runner govard deploy production', 'deploy'],
+    ['dep -o branch=main deploy production', 'deploy'], ['dep -f deploy.yml deploy', 'deploy'],
+    ['ssh h -p 2222 \'rm -rf /srv/x\'', 'destroy-data'], ['ssh -tp 22 h rm -rf x', 'destroy-data'],
+    ['ssh -B eth0 h rm -rf x', 'destroy-data'], ['ssh -- h rm -rf x', 'destroy-data'],
+    ['mysql shop -e"DROP TABLE a"', 'destroy-data'], ['mysql shop -Ne"DROP TABLE a"', 'destroy-data'],
+    ['psql -c"DROP TABLE a"', 'destroy-data'], ['mysql --execute="DROP TABLE a"', 'destroy-data'],
+    ['ssh h "find /srv/r -mindepth 1 -exec rm -rf {} +"', 'destroy-data'],
+    ['find . -exec docker volume rm x \\;', 'destroy-data'],
+    ['docker exec db env MYSQL_PWD=x mysql -e "DROP TABLE a"', 'destroy-data'],
+    ['docker exec test mysql -e "DROP TABLE a"', 'destroy-data'],
+    ['docker compose run --rm db mysql -e "DROP TABLE a"', 'destroy-data'],
+    ['docker container exec db mysql -e "DROP TABLE a"', 'destroy-data'],
+    ['govard projects rm shop -f', 'destroy-data'], ['govard rmt exec staging -- rm -rf var', 'destroy-data'],
+    ['govard db -e staging query "DROP TABLE a"', 'destroy-data'],
+    ['docker compose --progress plain down -v', 'destroy-data'], ['docker --log-level debug volume rm x', 'destroy-data'],
+    ['docker compose down --volumes=true', 'destroy-data'], ['docker compose down -vt 5', 'destroy-data'],
+    ['kubectl --as admin delete ns x', 'destroy-data'], ['kubectl -s x delete ns x', 'destroy-data'],
+    ['helm uninstall web --dry-run=false', 'destroy-data'], ['terraform apply --destroy', 'destroy-data'],
+    ['su mysql -c "docker compose down -v"', 'destroy-data'], ['flock /tmp/docker docker compose down -v', 'destroy-data'],
+    ['sshpass -p docker ssh h "rm -rf x"', 'destroy-data'], ['xargs sh -c \'docker volume rm $0\'', 'destroy-data'],
+    ['watch -n 5 "docker volume prune -f"', 'destroy-data'],
+  ])('asks before %s', (c, ruleId) => expect(call(c)).toMatchObject({ ruleId, tier: 'ask' }))
+
+  it.each([
+    'ls | xargs grep -n \'docker compose down -v\'', 'timeout 60 rg "govard deploy production" docs',
+    'timeout 30 git commit -m "govard deploy production"', 'timeout 60 gh pr create --title t --body "govard deploy production now asks"',
+    'timeout 120 claude -p "docker volume rm x is the command to explain"', 'timeout 60 grep -rn docker volume rm',
+    'ssh h "git rm -r x"', 'ssh h -p 2222', 'docker run --name mysql -e A=b mysql:8', 'find . -name docker -print',
+  ])('stays quiet for %s', (c) => expect(call(c).tier).toBe('allow'))
+})
