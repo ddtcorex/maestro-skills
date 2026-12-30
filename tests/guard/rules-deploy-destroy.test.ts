@@ -91,12 +91,21 @@ describe('ordinary spellings of the same commands', () => {
     ['su mysql -c "docker compose down -v"', 'destroy-data'], ['flock /tmp/docker docker compose down -v', 'destroy-data'],
     ['sshpass -p docker ssh h "rm -rf x"', 'destroy-data'], ['xargs sh -c \'docker volume rm $0\'', 'destroy-data'],
     ['watch -n 5 "docker volume prune -f"', 'destroy-data'],
+    ['php -d memory_limit=-1 vendor/bin/dep deploy production', 'deploy'],
+    ['govard tool php vendor/bin/dep deploy production', 'deploy'],
+    ['govard tool mysql -e "drop database shop"', 'destroy-data'],
+    ['govard sh -c \'mysql -e "drop database shop"\'', 'destroy-data'],
+    ['docker volume rm help', 'destroy-data'], ['ssh h "rm -rf x" --help', 'destroy-data'],
   ])('asks before %s', (c, ruleId) => expect(call(c)).toMatchObject({ ruleId, tier: 'ask' }))
 
   it.each([
     'ls | xargs grep -n \'docker compose down -v\'', 'timeout 60 rg "govard deploy production" docs',
     'timeout 30 git commit -m "govard deploy production"', 'timeout 60 gh pr create --title t --body "govard deploy production now asks"',
     'timeout 120 claude -p "docker volume rm x is the command to explain"', 'timeout 60 grep -rn docker volume rm',
+    'helm upgrade --help', 'kubectl apply --help', 'kubectl delete -h', 'terraform destroy -help',
+    'vendor/bin/dep deploy --help', 'docker volume rm --help', 'docker compose down -v --help',
+    'docker compose down -v --dry-run', 'docker compose --dry-run down -v', 'kubectl apply view-last-applied deploy/web',
+    'govard tool php bin/console cache:clear', 'php -d a=b bin/magento setup:di:compile',
     'ssh h "git rm -r x"', 'ssh h -p 2222', 'docker run --name mysql -e A=b mysql:8', 'find . -name docker -print',
   ])('stays quiet for %s', (c) => expect(call(c).tier).toBe('allow'))
 })

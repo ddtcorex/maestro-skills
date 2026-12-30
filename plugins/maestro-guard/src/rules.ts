@@ -537,6 +537,7 @@ const DOCKER_VALUE_OPTIONS = new Set([
   '--parallel',
 ])
 const DEP_VALUE_OPTIONS = new Set(['-f', '--file', '-o', '--option', '-l', '--limit', '--log', '--start-from'])
+const PHP_VALUE_OPTIONS = new Set(['-d', '-c', '-z'])
 const NO_OPTIONS: ReadonlySet<string> = new Set()
 const K8S_VALUE_OPTIONS = new Set([
   '-n', '--namespace', '--context', '--kube-context', '--kubeconfig', '-s', '--server', '--cluster', '--user', '--token',
@@ -644,6 +645,9 @@ function handedOn(words: string[], remote: boolean, heredoc: string | undefined,
     return out
   }
 
+  // `govard tool mysql ...` runs the tool in its container.
+  if (verb === 'govard' && argv[1] === 'tool') out.push(...handedOn(argv.slice(2), remote, heredoc, depth + 1))
+
   // A shell behind `docker exec` or a wrapper: the parser never saw its script.
   if (SHELL_VERBS.has(verb)) {
     const flag = argv.findIndex((word) => SHELL_COMMAND_FLAG.test(word))
@@ -666,9 +670,9 @@ function reachedCommands(seg: Segment, remote = false, depth = 0): Reached[] {
   return out
 }
 
-/** A `kubectl`, `helm` or `terraform` call that only rehearses. */
-function isDryRun(argv: string[]): boolean {
-  return argv.some((word) => /^--dry-run(?:=(?!(?:none|false)$).*)?$/.test(word))
+/** A call that only prints its help or rehearses. */
+function changesNothing(argv: string[]): boolean {
+  return argv.some((word) => /^(?:--help|-help|-h|--dry-run(?:=(?!(?:none|false)$).*)?)$/.test(word))
 }
 
 /** The subcommand of `kubectl`, `helm` or `terraform`. */
@@ -681,21 +685,21 @@ const GOVARD_DEPLOY_READS = new Set(['build', 'check', 'plan', 'releases', 'stat
 function isDeploy({ argv }: Reached): boolean {
   const verb = baseName(argv[0]) ?? ''
   if (verb === 'govard') {
-    if (argv[1] !== 'deploy' || GOVARD_DEPLOY_READS.has(argv[2]) || argv.includes('--help') || argv.includes('-h')) return false
+    if (argv[1] !== 'deploy' || GOVARD_DEPLOY_READS.has(argv[2]) || changesNothing(argv)) return false
     const sandbox = argv[2] === 'sandbox' || (argv[2] === 'rollback' && argv[3] === 'sandbox')
       || argv.includes('--remote=sandbox') || argv.some((word, i) => word === '--remote' && argv[i + 1] === 'sandbox')
     return !sandbox
   }
-  const php = verb === 'php' && ['dep', 'dep.phar'].includes(baseName(argv[1]) ?? '')
-  if (php || verb === 'dep' || verb === 'dep.phar') {
-    const words = php ? argv.slice(1) : argv
+  const script = verb === 'php' ? positionals(argv, PHP_VALUE_OPTIONS)[0] ?? argv.length : 0
+  if (['dep', 'dep.phar'].includes(baseName(argv[script]) ?? '')) {
+    const words = argv.slice(script)
     const task = words[positionals(words, DEP_VALUE_OPTIONS)[0]]
-    return task === 'deploy' || task === 'rollback'
+    return (task === 'deploy' || task === 'rollback') && !changesNothing(words)
   }
   const sub = k8sSubcommand(argv)
-  const applies = (verb === 'kubectl' && sub === 'apply') || (verb === 'helm' && (sub === 'install' || sub === 'upgrade'))
+  const applies = (verb === 'kubectl' && sub === 'apply' && !argv.includes('view-last-applied')) || (verb === 'helm' && (sub === 'install' || sub === 'upgrade'))
     || (verb === 'terraform' && sub === 'apply')
-  return applies && !isDryRun(argv)
+  return applies && !changesNothing(argv)
 }
 
 /** SQL that cannot be undone; the lookahead keeps the function `TRUNCATE(x, 2)` out. */
@@ -715,9 +719,10 @@ function destroysData({ argv, remote, heredoc }: Reached): boolean {
   if (verb === 'govard') {
     if (argv[1] === 'down') return removesVolumes(1)
     if (argv[1] === 'env' && argv[2] === 'down') return removesVolumes(2)
-    return GOVARD_PROJECT.has(argv[1]) && PROJECT_REMOVALS.has(argv[2]) && !argv.includes('--help') && !argv.includes('-h')
+    return GOVARD_PROJECT.has(argv[1]) && PROJECT_REMOVALS.has(argv[2]) && !changesNothing(argv)
   }
   if (verb === 'docker' || verb === 'docker-compose') {
+    if (changesNothing(argv)) return false
     const at = positionals(argv, DOCKER_VALUE_OPTIONS)
     const [first, second] = at.map((i) => argv[i])
     if (verb === 'docker-compose') return first === 'down' && removesVolumes(at[0])
@@ -730,7 +735,7 @@ function destroysData({ argv, remote, heredoc }: Reached): boolean {
   const sub = k8sSubcommand(argv)
   const removes = (verb === 'kubectl' && sub === 'delete') || (verb === 'helm' && (sub === 'uninstall' || sub === 'delete'))
     || (verb === 'terraform' && (sub === 'destroy' || (sub === 'apply' && argv.some((word) => /^--?destroy(?:=true)?$/.test(word)))))
-  return removes && !isDryRun(argv)
+  return removes && !changesNothing(argv)
 }
 
 const ALLOW = (target: string): Verdict => ({ ruleId: '', tier: 'allow', target })
