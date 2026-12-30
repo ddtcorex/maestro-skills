@@ -514,7 +514,7 @@ function ambiguousVerdicts(seg: Segment, command: string): Verdict[] {
 }
 
 /* ------------------------------------------------------------------ *
- * Deploys, judged by the commands a segment really runs
+ * Deploys and data loss, judged by the commands a segment really runs
  * ------------------------------------------------------------------ */
 
 /** One command a segment runs: itself, or what it hands to something else. */
@@ -544,7 +544,8 @@ function wordsOf(argv: string[]): string[] {
     const word = argv[i]
     if (SEPARATORS.has(word)) continue
     if (/^\d*(?:<|>|&>)/.test(word)) {
-      if (!/&[\d-]+$/.test(word)) i++
+      // The word after `<<<` stays: it is what the command reads.
+      if (word !== '<<<' && !/&[\d-]+$/.test(word)) i++
       continue
     }
     out.push(word.replace(GROUP_END, ''))
@@ -602,6 +603,13 @@ function handedOn(argv: string[], remote: boolean, heredoc: string | undefined, 
     return out
   }
 
+  // A shell behind `docker exec` or a wrapper: the parser never saw its script.
+  if (SHELL_VERBS.has(verb)) {
+    const flag = argv.findIndex((word) => SHELL_COMMAND_FLAG.test(word))
+    const script = flag >= 0 ? argv[flag + 1] : heredoc
+    if (script !== undefined) out.push(...reachedFromText(script, remote, depth + 1))
+  }
+
   if (EXEC_WRAPPERS.has(verb) || OPAQUE_VERBS.has(verb)) {
     const rest = argv.slice(1)
     const at = rest.findIndex((word) => JUDGED_VERBS.has(baseName(word) ?? ''))
@@ -650,6 +658,39 @@ function isDeploy({ argv }: Reached): boolean {
   const applies = (verb === 'kubectl' && sub === 'apply') || (verb === 'helm' && (sub === 'install' || sub === 'upgrade'))
     || (verb === 'terraform' && sub === 'apply')
   return applies && !isDryRun(argv)
+}
+
+/** SQL that cannot be undone; the lookahead keeps the function `TRUNCATE(x, 2)` out. */
+const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)\b|TRUNCATE\b(?!\s*\())/i
+const SQL_CLIENTS = new Set(['mysql', 'mariadb', 'psql'])
+const PROJECT_REMOVALS = new Set(['delete', 'rm', 'del', 'remove'])
+
+function destroysData({ argv, remote, heredoc }: Reached): boolean {
+  const verb = baseName(argv[0]) ?? ''
+  const removesVolumes = (down: number) => argv.slice(down + 1).some((word) => word === '-v' || word === '--volumes')
+
+  if (SQL_CLIENTS.has(verb) || (verb === 'govard' && argv[1] === 'db' && argv[2] === 'query')) {
+    return [...argv.slice(1), heredoc ?? ''].some((text) => DESTRUCTIVE_SQL.test(text))
+  }
+  if (verb === 'govard') {
+    if (argv[1] === 'down') return removesVolumes(1)
+    if (argv[1] === 'env' && argv[2] === 'down') return removesVolumes(2)
+    return argv[1] === 'project' && PROJECT_REMOVALS.has(argv[2]) && !argv.includes('--help') && !argv.includes('-h')
+  }
+  if (verb === 'docker' || verb === 'docker-compose') {
+    const at = positionals(argv, DOCKER_VALUE_OPTIONS)
+    const [first, second] = at.map((i) => argv[i])
+    if (verb === 'docker-compose') return first === 'down' && removesVolumes(at[0])
+    if (first === 'compose') return second === 'down' && removesVolumes(at[1])
+    if (first === 'volume') return second === 'rm' || second === 'remove' || second === 'prune'
+    return first === 'system' && second === 'prune' && argv.includes('--volumes')
+  }
+  if (verb === 'rm') return remote && argv.some((word) => word === '--recursive' || /^-[A-Za-z]*[rR]/.test(word))
+
+  const sub = k8sSubcommand(argv)
+  const removes = (verb === 'kubectl' && sub === 'delete') || (verb === 'helm' && (sub === 'uninstall' || sub === 'delete'))
+    || (verb === 'terraform' && (sub === 'destroy' || (sub === 'apply' && argv.includes('-destroy'))))
+  return removes && !isDryRun(argv)
 }
 
 const ALLOW = (target: string): Verdict => ({ ruleId: '', tier: 'allow', target })
@@ -1391,6 +1432,8 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
     }
     // Once per command, and outside the loop: an ambiguous segment leaves it early.
     const reached = segs.flatMap((seg) => reachedCommands(seg))
+    // Data loss first: `terraform apply -destroy` is both, and the first verdict names the question.
+    if (reached.some(destroysData)) out.push({ ruleId: 'destroy-data', tier: 'ask', target: command })
     if (reached.some(isDeploy)) out.push({ ruleId: 'deploy', tier: 'ask', target: command })
   }
 
