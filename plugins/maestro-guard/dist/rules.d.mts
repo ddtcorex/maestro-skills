@@ -5,7 +5,7 @@ import type { Tier } from './tiers.mjs';
  * Rule ids are the stable contract: config overrides, journal entries and
  * approval reasons all key on them, so they are never renamed casually.
  */
-export declare const RULE_IDS: readonly ['push-protected', 'push-force', 'push-unverified', 'merge', 'release', 'publish', 'unprotect-branch', 'read-secret', 'write-outside', 'run-remote'];
+export declare const RULE_IDS: readonly ['push-protected', 'push-force', 'push-unverified', 'merge', 'release', 'publish', 'unprotect-branch', 'read-secret', 'write-outside', 'run-remote', 'deploy', 'destroy-data'];
 /** Rule ids renamed in 7.0.0, old name to new name, for config problem messages. */
 export declare const RENAMED_RULES: Record<string, string>;
 /** Default tier per rule id, before any config override (see `decide`). */

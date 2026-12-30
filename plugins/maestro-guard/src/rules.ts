@@ -12,6 +12,7 @@ import {
   stripQuoted,
   EXEC_WRAPPERS,
   FIND_ACTION_FLAGS,
+  MAX_WRAP_DEPTH,
   MENTION_VERBS,
   OPAQUE_VERBS,
   SHELL_COMMAND_FLAG,
@@ -37,6 +38,8 @@ export const RULE_IDS = [
   'read-secret',
   'write-outside',
   'run-remote',
+  'deploy',
+  'destroy-data',
 ] as const
 
 /** Rule ids renamed in 7.0.0, old name to new name, for config problem messages. */
@@ -66,6 +69,8 @@ export const DEFAULT_TIERS: Record<string, Tier> = {
   'read-secret': 'ask',
   'write-outside': 'ask',
   'run-remote': 'ask',
+  'deploy': 'ask',
+  'destroy-data': 'ask',
 }
 
 export interface RuleSettings {
@@ -506,6 +511,231 @@ function ambiguousVerdicts(seg: Segment, command: string): Verdict[] {
   }
   if (RAW_REMOTE_EXEC.test(raw)) named.push('run-remote')
   return named.map((ruleId) => ({ ruleId, tier: 'ask', target: command }))
+}
+
+/* ------------------------------------------------------------------ *
+ * Deploys and data loss, judged by the commands a segment really runs
+ * ------------------------------------------------------------------ */
+
+/** One command a segment runs: itself, or what it hands to something else. */
+interface Reached {
+  argv: string[]
+  remote: boolean
+  heredoc?: string
+}
+
+/** The verbs the deploy and destroy rules judge, looked for behind a wrapper. */
+const JUDGED_VERBS = new Set([
+  'govard', 'dep', 'dep.phar', 'php', 'kubectl', 'helm', 'terraform', 'docker', 'docker-compose',
+  'mysql', 'mariadb', 'psql', 'rm', 'ssh',
+])
+/** The ssh options that take a value. */
+const SSH_VALUE_LETTERS = 'BbcDEeFIiJLlmOoPpQRSWw'
+const DOCKER_VALUE_OPTIONS = new Set([
+  '--context', '-c', '-H', '--host', '-l', '--log-level', '--config', '--tlscacert', '--tlscert', '--tlskey',
+  '-f', '--file', '-p', '--project-name', '--env-file', '--profile', '--project-directory', '--progress', '--ansi',
+  '--parallel',
+])
+const DEP_VALUE_OPTIONS = new Set(['-f', '--file', '-o', '--option', '-l', '--limit', '--log', '--start-from'])
+const PHP_VALUE_OPTIONS = new Set(['-d', '-c', '-z'])
+const NO_OPTIONS: ReadonlySet<string> = new Set()
+const K8S_VALUE_OPTIONS = new Set([
+  '-n', '--namespace', '--context', '--kube-context', '--kubeconfig', '-s', '--server', '--cluster', '--user', '--token',
+  '--as', '--as-group', '--as-uid', '--request-timeout', '--cache-dir', '--certificate-authority', '--client-certificate',
+  '--client-key', '--tls-server-name', '-v',
+])
+/** Prefixes the parser peels off a plain command, but never sees inside a container. */
+const PREFIX_VERBS = new Set(['env', 'sudo', 'nohup', 'time', 'command'])
+/** Wrappers whose `-c` value is a command line. */
+const STRING_RUNNERS = new Set(['su', 'runuser', 'script', 'flock'])
+const GOVARD_PROJECT = new Set(['project', 'projects', 'prj', 'registry'])
+const GOVARD_REMOTE = new Set(['remote', 'rmt'])
+
+/** The words of a command, without operators, redirections and the `)` of a subshell. */
+function wordsOf(argv: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i]
+    if (SEPARATORS.has(word)) continue
+    if (/^\d*(?:<|>|&>)/.test(word)) {
+      // The word after `<<<` stays: it is what the command reads.
+      if (word !== '<<<' && !/&[\d-]+$/.test(word)) i++
+      continue
+    }
+    out.push(word.replace(GROUP_END, ''))
+  }
+  return out
+}
+
+/** Indexes of the words that are neither an option nor the value of one in `valued`. */
+function positionals(argv: string[], valued: ReadonlySet<string>): number[] {
+  const out: number[] = []
+  for (let i = 1; i < argv.length; i++) {
+    if (valued.has(argv[i])) i++
+    else if (!argv[i].startsWith('-')) out.push(i)
+  }
+  return out
+}
+
+/** Where the remote command starts: ssh reads options before and after the host. */
+function sshCommandStart(argv: string[]): number {
+  let host = false
+  for (let i = 1; i < argv.length; i++) {
+    const word = argv[i]
+    if (word.startsWith('-') && word.length > 1) {
+      // The first letter that takes a value ends a cluster: `-p22`, or `-tp 22` with the value in the next word.
+      const valued = [...word].findIndex((letter, k) => k > 0 && SSH_VALUE_LETTERS.includes(letter))
+      if (word !== '--' && valued === word.length - 1) i++
+    } else if (host) return i
+    else host = true
+  }
+  return argv.length
+}
+
+/** Indexes at which another command may start inside `argv`, for a verb that runs one. */
+function handoverStarts(argv: string[], verb: string): number[] {
+  if (verb === 'find') return argv.flatMap((word, i) => (FIND_ACTION_FLAGS.has(word) ? [i + 1] : []))
+  const container = (verb === 'docker' || verb === 'docker-compose')
+    && positionals(argv, DOCKER_VALUE_OPTIONS).slice(0, 2).some((i) => argv[i] === 'exec' || argv[i] === 'run')
+  if (!container && (JUDGED_VERBS.has(verb) || SHELL_VERBS.has(verb) || MENTION_VERBS.has(verb))) return []
+  // `git rm -r` is no `rm`: only a verb known to run a command hands one over.
+  const runs = container || EXEC_WRAPPERS.has(verb) || OPAQUE_VERBS.has(verb) || PREFIX_VERBS.has(verb)
+  const out: number[] = []
+  for (let i = 1; i < argv.length; i++) {
+    const word = baseName(argv[i]) ?? ''
+    // `timeout 60 grep docker volume rm` only names it. A container may be called `test`.
+    if (!container && argv[i] !== 'find' && MENTION_VERBS.has(argv[i])) break
+    if (word === 'find' || SHELL_VERBS.has(word) || (JUDGED_VERBS.has(word) && (runs || word !== 'rm'))) out.push(i)
+  }
+  return out
+}
+
+/** The words of a wrapper that are command lines of their own: `eval "..."`, `su -c "..."`, `watch -n 5 "..."`. */
+function commandLines(argv: string[], verb: string): string[] {
+  if (verb === 'eval') return [argv.slice(1).join(' ')]
+  if (!EXEC_WRAPPERS.has(verb)) return []
+  const flag = STRING_RUNNERS.has(verb) ? argv.findIndex((word) => SHELL_COMMAND_FLAG.test(word)) : -1
+  if (flag >= 0) return argv.slice(flag + 1, flag + 2)
+  const first = argv.slice(1).find((word) => !/^(?:-.*|[\d.]+[smhd]?)$/.test(word))
+  return first !== undefined && /\s/.test(first) ? [first] : []
+}
+
+/** The commands of a command line, with `heredoc` as the input of those that have none. */
+function reachedFromText(text: string, remote: boolean, depth: number, heredoc?: string): Reached[] {
+  return unwrapSegments(parseCommand(text, depth), depth).flatMap((seg) =>
+    reachedCommands(seg.heredoc === undefined && heredoc !== undefined ? { ...seg, heredoc } : seg, remote, depth),
+  )
+}
+
+/** A command and whatever it hands on to `ssh`, `docker exec`, a wrapper and the like. */
+function handedOn(words: string[], remote: boolean, heredoc: string | undefined, depth: number): Reached[] {
+  const verb = baseName(words[0]) ?? ''
+  // govard's global options take no separate value, so its subcommand is the first other word.
+  const argv = verb === 'govard' ? [words[0], ...words.slice(positionals(words, NO_OPTIONS)[0] ?? 1)] : words
+  const out: Reached[] = [{ argv, remote, heredoc }]
+  if (depth >= MAX_WRAP_DEPTH) return out
+
+  let shipped: string[] | undefined
+  if (verb === 'ssh') shipped = argv.slice(sshCommandStart(argv))
+  else if (verb === 'govard' && GOVARD_REMOTE.has(argv[1]) && argv[2] === 'exec') shipped = argv.slice(4)
+  if (shipped !== undefined) {
+    if (shipped[0] === '--') shipped = shipped.slice(1)
+    out.push(...reachedFromText(shipped.join(' '), true, depth + 1, heredoc))
+    if (heredoc !== undefined) out.push(...reachedFromText(heredoc, true, depth + 1))
+    return out
+  }
+
+  // `govard tool mysql ...` runs the tool in its container.
+  if (verb === 'govard' && argv[1] === 'tool') out.push(...handedOn(argv.slice(2), remote, heredoc, depth + 1))
+
+  // A shell behind `docker exec` or a wrapper: the parser never saw its script.
+  if (SHELL_VERBS.has(verb)) {
+    const flag = argv.findIndex((word) => SHELL_COMMAND_FLAG.test(word))
+    const script = flag >= 0 ? argv[flag + 1] : heredoc
+    if (script !== undefined) out.push(...reachedFromText(script, remote, depth + 1))
+  }
+
+  // The words are kept as they are: joining them would split quoted SQL at its `;`.
+  for (const start of handoverStarts(argv, verb)) out.push(...handedOn(argv.slice(start), remote, heredoc, depth + 1))
+  for (const line of commandLines(argv, verb)) out.push(...reachedFromText(line, remote, depth + 1, heredoc))
+  return out
+}
+
+/** Every command a segment runs; `remote` once it has left this machine. */
+function reachedCommands(seg: Segment, remote = false, depth = 0): Reached[] {
+  const out = commandsAfterSyntax(seg).flatMap((run) => handedOn(wordsOf(run.argv), remote, run.heredoc, depth))
+  if (depth < MAX_WRAP_DEPTH) {
+    for (const body of substitutedCommands(seg)) out.push(...reachedFromText(body, remote, depth + 1))
+  }
+  return out
+}
+
+/** A call that only prints its help or rehearses. */
+function changesNothing(argv: string[]): boolean {
+  return argv.some((word) => /^(?:--help|-help|-h|--dry-run(?:=(?!(?:none|false)$).*)?)$/.test(word))
+}
+
+/** The subcommand of `kubectl`, `helm` or `terraform`. */
+function k8sSubcommand(argv: string[]): string | undefined {
+  return argv[positionals(argv, K8S_VALUE_OPTIONS)[0]]
+}
+
+const GOVARD_DEPLOY_READS = new Set(['build', 'check', 'plan', 'releases', 'status', 'unlock'])
+
+function isDeploy({ argv }: Reached): boolean {
+  const verb = baseName(argv[0]) ?? ''
+  if (verb === 'govard') {
+    if (argv[1] !== 'deploy' || GOVARD_DEPLOY_READS.has(argv[2]) || changesNothing(argv)) return false
+    const sandbox = argv[2] === 'sandbox' || (argv[2] === 'rollback' && argv[3] === 'sandbox')
+      || argv.includes('--remote=sandbox') || argv.some((word, i) => word === '--remote' && argv[i + 1] === 'sandbox')
+    return !sandbox
+  }
+  const script = verb === 'php' ? positionals(argv, PHP_VALUE_OPTIONS)[0] ?? argv.length : 0
+  if (['dep', 'dep.phar'].includes(baseName(argv[script]) ?? '')) {
+    const words = argv.slice(script)
+    const task = words[positionals(words, DEP_VALUE_OPTIONS)[0]]
+    return (task === 'deploy' || task === 'rollback') && !changesNothing(words)
+  }
+  const sub = k8sSubcommand(argv)
+  const applies = (verb === 'kubectl' && sub === 'apply' && !argv.includes('view-last-applied')) || (verb === 'helm' && (sub === 'install' || sub === 'upgrade'))
+    || (verb === 'terraform' && sub === 'apply')
+  return applies && !changesNothing(argv)
+}
+
+/** SQL that cannot be undone; the lookahead keeps the function `TRUNCATE(x, 2)` out. */
+const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)\b|TRUNCATE\b(?!\s*\())/i
+const SQL_CLIENTS = new Set(['mysql', 'mariadb', 'psql'])
+const PROJECT_REMOVALS = new Set(['delete', 'rm', 'del', 'remove'])
+
+function destroysData({ argv, remote, heredoc }: Reached): boolean {
+  const verb = baseName(argv[0]) ?? ''
+  const removesVolumes = (down: number) => argv.slice(down + 1).some((word) => /^(?:--volumes(?:=true)?|-[A-Za-z]*v.*)$/.test(word))
+
+  if (SQL_CLIENTS.has(verb) || (verb === 'govard' && argv[1] === 'db' && argv.includes('query'))) {
+    // `-e"DROP ..."` arrives as one word, so the option letters are taken off as well.
+    return [...argv.slice(1), heredoc ?? ''].some((text) =>
+      DESTRUCTIVE_SQL.test(text) || DESTRUCTIVE_SQL.test(text.replace(/^-[A-Za-z]*?[ec]/, '')))
+  }
+  if (verb === 'govard') {
+    if (argv[1] === 'down') return removesVolumes(1)
+    if (argv[1] === 'env' && argv[2] === 'down') return removesVolumes(2)
+    return GOVARD_PROJECT.has(argv[1]) && PROJECT_REMOVALS.has(argv[2]) && !changesNothing(argv)
+  }
+  if (verb === 'docker' || verb === 'docker-compose') {
+    if (changesNothing(argv)) return false
+    const at = positionals(argv, DOCKER_VALUE_OPTIONS)
+    const [first, second] = at.map((i) => argv[i])
+    if (verb === 'docker-compose') return first === 'down' && removesVolumes(at[0])
+    if (first === 'compose') return second === 'down' && removesVolumes(at[1])
+    if (first === 'volume') return second === 'rm' || second === 'remove' || second === 'prune'
+    return first === 'system' && second === 'prune' && argv.includes('--volumes')
+  }
+  if (verb === 'rm') return remote && argv.some((word) => word === '--recursive' || /^-[A-Za-z]*[rR]/.test(word))
+
+  const sub = k8sSubcommand(argv)
+  const removes = (verb === 'kubectl' && sub === 'delete') || (verb === 'helm' && (sub === 'uninstall' || sub === 'delete'))
+    || (verb === 'terraform' && (sub === 'destroy' || (sub === 'apply' && argv.some((word) => /^--?destroy(?:=true)?$/.test(word)))))
+  return removes && !changesNothing(argv)
 }
 
 const ALLOW = (target: string): Verdict => ({ ruleId: '', tier: 'allow', target })
@@ -1245,6 +1475,11 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
       const publish = classifyPublish(seg, command)
       if (publish) out.push(publish)
     }
+    // Once per command, and outside the loop: an ambiguous segment leaves it early.
+    const reached = segs.flatMap((seg) => reachedCommands(seg))
+    // Data loss first: `terraform apply -destroy` is both, and the first verdict names the question.
+    if (reached.some(destroysData)) out.push({ ruleId: 'destroy-data', tier: 'ask', target: command })
+    if (reached.some(isDeploy)) out.push({ ruleId: 'deploy', tier: 'ask', target: command })
   }
 
   return out

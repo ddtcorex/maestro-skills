@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `maestro-guard` asks before a deploy (rule `deploy`) and before a command that destroys data (rule `destroy-data`): Docker volumes, `DROP` and `TRUNCATE`, a recursive `rm` over ssh, and `kubectl`, `helm` and `terraform` removals. An unattended run is refused on these commands.
+
 ## [7.8.0] - 2026-12-29
 
 ### Added
