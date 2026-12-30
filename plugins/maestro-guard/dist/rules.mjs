@@ -1,5 +1,5 @@
 import { basename, join, normalize, resolve } from 'node:path';
-import { parseCommand, unwrapSegments, commandsAfterSyntax, commandDirs, substitutedCommands, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
+import { parseCommand, unwrapSegments, commandsAfterSyntax, commandDirs, substitutedCommands, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MAX_WRAP_DEPTH, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
 import { expandHome, isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.mjs';
 /**
  * The closed set of rule ids the classifier can emit (the empty id is the
@@ -18,6 +18,8 @@ export const RULE_IDS = [
     'read-secret',
     'write-outside',
     'run-remote',
+    'deploy',
+    'destroy-data',
 ];
 /** Rule ids renamed in 7.0.0, old name to new name, for config problem messages. */
 export const RENAMED_RULES = {
@@ -45,6 +47,8 @@ export const DEFAULT_TIERS = {
     'read-secret': 'ask',
     'write-outside': 'ask',
     'run-remote': 'ask',
+    'deploy': 'ask',
+    'destroy-data': 'ask',
 };
 const FILE_TOOLS = new Set([
     'read',
@@ -444,6 +448,136 @@ function ambiguousVerdicts(seg, command) {
     if (RAW_REMOTE_EXEC.test(raw))
         named.push('run-remote');
     return named.map((ruleId) => ({ ruleId, tier: 'ask', target: command }));
+}
+/** The verbs the deploy and destroy rules judge, looked for behind a wrapper. */
+const JUDGED_VERBS = new Set([
+    'govard', 'dep', 'dep.phar', 'php', 'kubectl', 'helm', 'terraform', 'docker', 'docker-compose',
+    'mysql', 'mariadb', 'psql', 'rm', 'ssh',
+]);
+const SSH_VALUE_OPTIONS = new Set([...'piloFJLRDbcEeImOQSWw'].map((c) => `-${c}`));
+const EXEC_VALUE_OPTIONS = new Set(['-e', '--env', '--env-file', '-u', '--user', '-w', '--workdir', '--index']);
+const DOCKER_VALUE_OPTIONS = new Set([
+    '--context', '-c', '-H', '--host', '-f', '--file', '-p', '--project-name', '--env-file', '--profile',
+    '--project-directory',
+]);
+const K8S_VALUE_OPTIONS = new Set(['-n', '--namespace', '--context', '--kube-context', '--kubeconfig']);
+/** The words of a command, without operators, redirections and the `)` of a subshell. */
+function wordsOf(argv) {
+    const out = [];
+    for (let i = 0; i < argv.length; i++) {
+        const word = argv[i];
+        if (SEPARATORS.has(word))
+            continue;
+        if (/^\d*(?:<|>|&>)/.test(word)) {
+            if (!/&[\d-]+$/.test(word))
+                i++;
+            continue;
+        }
+        out.push(word.replace(GROUP_END, ''));
+    }
+    return out;
+}
+/** Indexes of the words that are neither an option nor the value of one in `valued`. */
+function positionals(argv, valued) {
+    const out = [];
+    for (let i = 1; i < argv.length; i++) {
+        if (valued.has(argv[i]))
+            i++;
+        else if (!argv[i].startsWith('-'))
+            out.push(i);
+    }
+    return out;
+}
+/** The commands of a command line, with `heredoc` as the input of those that have none. */
+function reachedFromText(text, remote, depth, heredoc) {
+    return unwrapSegments(parseCommand(text, depth), depth).flatMap((seg) => reachedCommands(seg.heredoc === undefined && heredoc !== undefined ? { ...seg, heredoc } : seg, remote, depth));
+}
+/** A command and whatever it hands on to `ssh`, `docker exec`, a wrapper and the like. */
+function handedOn(argv, remote, heredoc, depth) {
+    const out = [{ argv, remote, heredoc }];
+    if (depth >= MAX_WRAP_DEPTH)
+        return out;
+    const verb = baseName(argv[0]) ?? '';
+    let shipped;
+    if (verb === 'ssh') {
+        let i = 1;
+        while (argv[i]?.startsWith('-'))
+            i += SSH_VALUE_OPTIONS.has(argv[i]) ? 2 : 1;
+        shipped = argv.slice(i + 1);
+    }
+    else if (verb === 'govard' && argv[1] === 'remote' && argv[2] === 'exec') {
+        shipped = argv.slice(4);
+    }
+    if (shipped !== undefined) {
+        if (shipped[0] === '--')
+            shipped = shipped.slice(1);
+        out.push(...reachedFromText(shipped.join(' '), true, depth + 1, heredoc));
+        if (heredoc !== undefined)
+            out.push(...reachedFromText(heredoc, true, depth + 1));
+        return out;
+    }
+    if (verb === 'docker' || verb === 'docker-compose') {
+        const [first, second] = positionals(argv, DOCKER_VALUE_OPTIONS);
+        const exec = argv[first] === 'exec' ? first : argv[first] === 'compose' && argv[second] === 'exec' ? second : undefined;
+        if (exec !== undefined) {
+            let i = exec + 1;
+            while (argv[i]?.startsWith('-'))
+                i += EXEC_VALUE_OPTIONS.has(argv[i]) ? 2 : 1;
+            const inner = argv.slice(i + 1);
+            if (inner.length > 0)
+                out.push(...handedOn(inner, remote, heredoc, depth + 1));
+        }
+        return out;
+    }
+    if (EXEC_WRAPPERS.has(verb) || OPAQUE_VERBS.has(verb)) {
+        const rest = argv.slice(1);
+        const at = rest.findIndex((word) => JUDGED_VERBS.has(baseName(word) ?? ''));
+        // The words are kept as they are: joining them would split quoted SQL at its `;`.
+        if (at >= 0 && rest.length - at > 1)
+            out.push(...handedOn(rest.slice(at), remote, heredoc, depth + 1));
+        else
+            for (const word of rest)
+                if (/\s/.test(word))
+                    out.push(...reachedFromText(word, remote, depth + 1, heredoc));
+    }
+    return out;
+}
+/** Every command a segment runs; `remote` once it has left this machine. */
+function reachedCommands(seg, remote = false, depth = 0) {
+    const out = commandsAfterSyntax(seg).flatMap((run) => handedOn(wordsOf(run.argv), remote, run.heredoc, depth));
+    if (depth < MAX_WRAP_DEPTH) {
+        for (const body of substitutedCommands(seg))
+            out.push(...reachedFromText(body, remote, depth + 1));
+    }
+    return out;
+}
+/** A `kubectl`, `helm` or `terraform` call that only rehearses. */
+function isDryRun(argv) {
+    return argv.some((word) => /^--dry-run(?:=(?!none$).*)?$/.test(word));
+}
+/** The subcommand of `kubectl`, `helm` or `terraform`. */
+function k8sSubcommand(argv) {
+    return argv[positionals(argv, K8S_VALUE_OPTIONS)[0]];
+}
+const GOVARD_DEPLOY_READS = new Set(['build', 'check', 'plan', 'releases', 'status', 'unlock']);
+function isDeploy({ argv }) {
+    const verb = baseName(argv[0]) ?? '';
+    if (verb === 'govard') {
+        if (argv[1] !== 'deploy' || GOVARD_DEPLOY_READS.has(argv[2]) || argv.includes('--help') || argv.includes('-h'))
+            return false;
+        const sandbox = argv[2] === 'sandbox' || (argv[2] === 'rollback' && argv[3] === 'sandbox')
+            || argv.includes('--remote=sandbox') || argv.some((word, i) => word === '--remote' && argv[i + 1] === 'sandbox');
+        return !sandbox;
+    }
+    const php = verb === 'php' && ['dep', 'dep.phar'].includes(baseName(argv[1]) ?? '');
+    if (php || verb === 'dep' || verb === 'dep.phar') {
+        const task = argv.slice(php ? 2 : 1).find((word) => !word.startsWith('-') && !word.endsWith('.php'));
+        return task === 'deploy' || task === 'rollback';
+    }
+    const sub = k8sSubcommand(argv);
+    const applies = (verb === 'kubectl' && sub === 'apply') || (verb === 'helm' && (sub === 'install' || sub === 'upgrade'))
+        || (verb === 'terraform' && sub === 'apply');
+    return applies && !isDryRun(argv);
 }
 const ALLOW = (target) => ({ ruleId: '', tier: 'allow', target });
 /**
@@ -1200,6 +1334,10 @@ export function classifyAll(ctx) {
             if (publish)
                 out.push(publish);
         }
+        // Once per command, and outside the loop: an ambiguous segment leaves it early.
+        const reached = segs.flatMap((seg) => reachedCommands(seg));
+        if (reached.some(isDeploy))
+            out.push({ ruleId: 'deploy', tier: 'ask', target: command });
     }
     return out;
 }

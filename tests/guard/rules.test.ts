@@ -424,10 +424,11 @@ describe('classify — the runtime-spill exemption shares the session-cwd base',
 })
 
 describe('rule table', () => {
-  it('exposes exactly the ten rule ids, with locked outside the table', () => {
+  it('exposes exactly the twelve rule ids, with locked outside the table', () => {
     expect([...RULE_IDS]).toEqual([
       'push-protected', 'push-force', 'push-unverified', 'merge', 'release',
       'publish', 'unprotect-branch', 'read-secret', 'write-outside', 'run-remote',
+      'deploy', 'destroy-data',
     ])
     expect(RULE_IDS as readonly string[]).not.toContain('locked')
     for (const id of RULE_IDS) expect(DEFAULT_TIERS[id]).toBeTruthy()
