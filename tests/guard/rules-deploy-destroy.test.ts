@@ -17,7 +17,7 @@ describe('deploy', () => {
     'terraform apply -auto-approve', 'timeout 60 govard deploy production',
     'ssh ci.example.com "cd app && govard deploy production"', 'bash -c "govard deploy production"',
     'echo $(govard deploy production)',
-    '(cd app && govard deploy)', 'eval "govard deploy production"',
+    'govard --verbose deploy production', '(cd app && govard deploy)', 'eval "govard deploy production"',
   ])('asks before %s', (c) => expect(call(c)).toMatchObject({ ruleId: 'deploy', tier: 'ask' }))
 
   it.each([
@@ -28,7 +28,7 @@ describe('deploy', () => {
     'kubectl get pods', 'kubectl apply --dry-run=client -f a.yml', 'terraform plan', 'helm list',
     'git commit -m "govard deploy production"', 'grep -rn "govard deploy production" docs',
     'ssh h "grep -rn \'govard deploy production\' docs"', 'cf deploy', 'wrangler deploy',
-    '(cd app && govard deploy plan)',
+    'govard --verbose deploy plan production', '(cd app && govard deploy plan)',
   ])('stays quiet for %s', (c) => expect(call(c).tier).toBe('allow'))
 })
 
@@ -44,6 +44,7 @@ describe('destroy-data', () => {
     'govard db query "DROP TABLE a"', 'ssh h rm -rf /srv/x', 'ssh -p 22 h "cd /srv && rm -r x"',
     'ssh h <<EOF\nrm -rf /srv/x\nEOF', 'ssh h "docker compose down -v"',
     'govard remote exec staging -- rm -rf var', 'kubectl delete ns shop', 'terraform destroy',
+    'govard --error-json=true down -v', 'govard --verbose remote exec staging -- rm -rf var',
     'helm uninstall web', 'terraform apply -destroy', 'ssh h mysql shop <<EOF\nDROP TABLE a;\nEOF',
     'docker exec db sh -c \'mysql -e "DROP TABLE a"\'', 'docker compose exec -T db bash -lc \'mysql -e "DROP TABLE a"\'',
     'docker exec -i db bash <<EOF\nmysql -e "DROP TABLE a"\nEOF',

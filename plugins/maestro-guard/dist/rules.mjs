@@ -460,6 +460,7 @@ const DOCKER_VALUE_OPTIONS = new Set([
     '--context', '-c', '-H', '--host', '-f', '--file', '-p', '--project-name', '--env-file', '--profile',
     '--project-directory',
 ]);
+const NO_OPTIONS = new Set();
 const K8S_VALUE_OPTIONS = new Set(['-n', '--namespace', '--context', '--kube-context', '--kubeconfig']);
 /** The words of a command, without operators, redirections and the `)` of a subshell. */
 function wordsOf(argv) {
@@ -494,11 +495,13 @@ function reachedFromText(text, remote, depth, heredoc) {
     return unwrapSegments(parseCommand(text, depth), depth).flatMap((seg) => reachedCommands(seg.heredoc === undefined && heredoc !== undefined ? { ...seg, heredoc } : seg, remote, depth));
 }
 /** A command and whatever it hands on to `ssh`, `docker exec`, a wrapper and the like. */
-function handedOn(argv, remote, heredoc, depth) {
+function handedOn(words, remote, heredoc, depth) {
+    const verb = baseName(words[0]) ?? '';
+    // govard's global options take no separate value, so its subcommand is the first other word.
+    const argv = verb === 'govard' ? [words[0], ...words.slice(positionals(words, NO_OPTIONS)[0] ?? 1)] : words;
     const out = [{ argv, remote, heredoc }];
     if (depth >= MAX_WRAP_DEPTH)
         return out;
-    const verb = baseName(argv[0]) ?? '';
     let shipped;
     if (verb === 'ssh') {
         let i = 1;
