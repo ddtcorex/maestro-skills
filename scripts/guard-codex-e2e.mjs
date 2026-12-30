@@ -163,6 +163,11 @@ stream_max_retries = 0
   lines = await attempt({ cmd: 'git push origin master' })
   check('an ask command does not run', pushed() === '' && lines.some((l) => l.rule === 'push-protected' && l.tier === 'ask' && l.outcome === 'denied'), summary(lines))
 
+  const deployed = join(base, 'deployed.log')
+  writeFileSync(join(work, 'govard'), `#!/bin/sh\necho "$*" >> ${JSON.stringify(deployed)}\n`, { mode: 0o755 })
+  lines = await attempt({ cmd: './govard deploy production' })
+  check('a deploy does not run', !existsSync(deployed) && lines.some((l) => l.rule === 'deploy' && l.tier === 'ask' && l.outcome === 'denied'), summary(lines))
+
   lines = await attempt({ cmd: 'touch allowed.txt' })
   check('an allowed command runs', existsSync(join(work, 'allowed.txt')) && lines.length === 0, summary(lines))
 

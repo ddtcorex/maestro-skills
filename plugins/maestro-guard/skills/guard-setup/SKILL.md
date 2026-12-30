@@ -52,6 +52,10 @@ Levels are `allow < log < ask < deny`. `log` allows the call and records it in t
 | `read-secret` | access to a credential path | `ask` |
 | `write-outside` | a file tool writing outside the working directory | `ask` |
 | `run-remote` | running a downloaded script piped to a shell | `ask` |
+| `deploy` | `govard deploy`, `dep deploy`, `kubectl apply`, `helm upgrade`, `terraform apply`; not their read-only commands, dry runs or a sandbox | `ask` |
+| `destroy-data` | removing Docker volumes, `DROP` or `TRUNCATE` in a database client, a recursive `rm` over ssh, `kubectl delete`, `terraform destroy` | `ask` |
+
+An unattended run cannot answer, so it is refused wherever a rule asks. `deploy` and `destroy-data` read the command an agent types: a deploy inside a script, SQL from a file or a pipe, and a deploy started by CI are not seen.
 
 Changing a `locked` path is always `deny` and is not a rule; no setting lowers it. A publish dry run stays `log` even when `publish` is `ask`. Every rule a command matches is evaluated and the strictest level wins; the message names every rule at that level.
 
