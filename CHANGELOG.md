@@ -11,6 +11,7 @@
 
 ### Changed
 
+- `govard-toolbox` uses `govard db query` for stdin and root, reads the `project.containers` check of `govard diag --json`, and lists the feature keys of `config set`; it names the fallback for Govard 1.85.0 and older.
 - The Govard skills match Govard 1.85: the Xdebug gate covers the profiler audit only, Laravel media is `storage/app/public`, `media_path` and `frontend.mode` are documented, and fixed sandbox limits are gone.
 
 ### Fixed

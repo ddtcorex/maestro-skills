@@ -48,4 +48,4 @@ govard config get stack.php_version
 govard config set stack.php_version 8.4
 ```
 
-`config set` accepts `project_name`, `framework`, `framework_version`, `domain`, `table_prefix`, `media_path`, `php_version`, `python_version`, `node_version`, `db`, `stack.db_version`, `stack.services.web_server|search|cache|queue` and `deploy.*`; `govard config set --help` has the current list. It refuses `stack.features.*`: use `govard debug on|off` for Xdebug and edit `.govard.yml` for the others. Run `govard env up` afterwards.
+`config set` accepts `project_name`, `framework`, `framework_version`, `domain`, `table_prefix`, `media_path`, `php_version`, `python_version`, `node_version`, `db`, `stack.db_version`, `stack.services.web_server|search|cache|queue` and `deploy.*`; `govard config set --help` has the current list. `stack.features.varnish|xdebug|isolated|frontend_sync|mftf` take `true` or `false` (`frontend_sync` on Magento 2 and Mage-OS only); Govard 1.85.0 and older refuse them, so edit `.govard.yml` there. Run `govard env up` afterwards.

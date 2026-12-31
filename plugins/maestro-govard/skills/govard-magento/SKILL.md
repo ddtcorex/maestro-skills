@@ -46,7 +46,7 @@ The profiler reads the CSV Magento writes to `var/log/profiler.csv`. If the run 
 
 Gotchas:
 
-- The **profiler** check refuses to run while Xdebug is enabled, because it measures timing; `lint` and `integrity` run anyway. Pass `--allow-xdebug` to accept the overhead, or turn Xdebug off with `govard debug off`. (The error text suggests `govard config set stack.features.xdebug false`, but `config set` rejects that key.)
+- The **profiler** check refuses to run while Xdebug is enabled, because it measures timing; `lint` and `integrity` run anyway. Pass `--allow-xdebug` to accept the overhead, or turn Xdebug off with `govard debug off`.
 - `audit rerun` reuses the session's stored checks. Passing a different `--checks` set than the session recorded can fail with "no persisted ... settings"; start a new `audit run` instead.
 
 ## Unit Tests

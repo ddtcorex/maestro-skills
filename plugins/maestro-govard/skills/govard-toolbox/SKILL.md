@@ -69,10 +69,13 @@ Use the Govard command: it knows the container name, the user and the app root.
 | `docker exec <project>-php-1 sh -c '...'` | `govard sh -c '...'` (runs as the project user in the app root) |
 | `docker exec -u U -w D -e K=V <project>-php-1 cmd` | `govard env exec -T -u U -w D -e K=V php cmd` |
 | `docker exec <project>-db-1 mariadb ... -e "SQL"` | `govard db query "SQL"` |
-| the same as root, or with SQL on stdin | `govard env exec -T db sh -c 'exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD"' < file.sql` (`mysql` on a MySQL stack) |
+| the same with SQL on stdin | `govard db query < file.sql` |
+| the same as root | `govard db query --root "SQL"` (local database only) |
 | `docker ps`, `docker logs` | `govard env ps -a`, `govard logs --tail 200 php` |
 
-`govard env exec` takes the compose service name (`php`, `web`, `db`, `redis`) and needs `-T` when there is no terminal. `govard db query` takes its SQL as an argument only and runs as the project user.
+`govard env exec` takes the compose service name (`php`, `web`, `db`, `redis`) and needs `-T` when there is no terminal. `govard db query` runs as the project user unless you pass `--root`, and an argument wins over stdin.
+
+Govard 1.85.0 and older have no stdin and no `--root` for `db query`: there, use `govard env exec -T db sh -c 'exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD"' < file.sql` (`mysql` on a MySQL stack).
 
 ### Database Operations
 
@@ -213,10 +216,11 @@ govard env ps -a       # state of this project's containers, stopped ones includ
 govard diag --fix      # apply safe automatic fixes (--dry-run previews them)
 ```
 
-**Agent guidance:** `diag` checks the host and the configuration, not the project's
-containers: it exits 0 while every one of them is stopped. When something does not answer,
-run `govard env ps -a` first, then `govard logs --tail 200 <service>`, then
-`govard diag --json`. Keep `down && up` for a diagnosed failure.
+**Agent guidance:** when something does not answer, run `govard diag --json` in the project
+first. Its `project.containers` check names the containers that are stopped or unhealthy; it is
+a warning, so the exit code stays 0 and you have to read the check. Then run
+`govard logs --tail 200 <service>`. Govard 1.85.0 and older have no such check: use
+`govard env ps -a`. Keep `down && up` for a diagnosed failure.
 
 **Exit codes:** `govard ... | tail` returns the status of `tail`, so a failure looks like a
 success. Use `set -o pipefail`, or write to a file and read it. `--error-json` prints a
