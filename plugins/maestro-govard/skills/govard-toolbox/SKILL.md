@@ -1,6 +1,6 @@
 ---
 name: govard-toolbox
-description: Use when starting or stopping a Govard environment, running container commands, database dump or import, syncing from staging, Xdebug, or a deploy and its rehearsal, and before docker exec, docker ps or docker logs in a project with a .govard.yml. Keywords govard up, govard sh, govard deploy.
+description: Use when starting or stopping a Govard environment, running container commands, database dump or import, syncing from staging, reading caught email in Mailpit, Xdebug, or a deploy and its rehearsal, and before docker exec, docker ps or docker logs in a project with a .govard.yml. Keywords govard up, govard sh, govard deploy.
 compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: developers
@@ -16,6 +16,7 @@ Load this skill first for the Govard development environment; it is the BASE ski
 - "start/stop environment", "govard up", "govard down", "run commands in container", "govard sh"
 - "do database operations", "db dump", "db import", "sync with remote", "bootstrap from staging"
 - "debug configuration", "set up Xdebug", "govard verify", "checklist", "QA harness"
+- "read the email", "was the email sent", "password reset link", "Mailpit"
 - "deploy to a remote", "govard deploy", "deploy plan", "deploy check", "rollback a deploy", "sandbox rehearsal", "rehearse a deploy"
 
 Also load govard-magento, govard-laravel, govard-symfony or govard-wordpress for framework-specific shortcuts.
@@ -174,6 +175,16 @@ govard open shell    # shell access details (also: sftp, portainer, mftf, elasti
 open http://<your-domain>:15672    # guest/guest, local-only, plain HTTP (never https)
 ```
 
+## Reading email
+
+Mail sent by a local project lands in one Mailpit shared by all projects. Read the newest message for a recipient from the host:
+
+```bash
+curl -sfG https://mail.govard.test/view/latest.txt --data-urlencode "query=to:someone@example.test"
+```
+
+Read [references/MAIL.md](references/MAIL.md) when checking that an email was sent, or when you need its link, HTML, headers or attachments.
+
 ## Sandbox SSH gateway
 
 Bastion `govard-proxy-sshd` at `127.0.0.1:2222`: start it with `govard svc up`.
@@ -266,6 +277,7 @@ See bundled documents:
 - [EXTENSIONS.md](references/EXTENSIONS.md) - Hooks, custom commands, compose and web server overrides
 - [HOST-WITHOUT-DOCKER.md](references/HOST-WITHOUT-DOCKER.md) - Runtime requirement manifest, host-only commands
 - [SANDBOX.md](references/SANDBOX.md) - Sandbox rehearsal target (lifecycle, synthetic remote, seed-once, traps)
+- [MAIL.md](references/MAIL.md) - Search and read the email Mailpit caught
 - [VERIFY.md](references/VERIFY.md) - `govard verify` checklist: output contract, framework coverage, remote coverage
 - [GUIDES.md](references/GUIDES.md) - Case studies and patterns
 - [FAQ.md](references/FAQ.md) - Troubleshooting
