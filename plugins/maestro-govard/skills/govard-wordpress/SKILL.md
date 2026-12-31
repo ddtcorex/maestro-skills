@@ -62,7 +62,7 @@ govard config get domain
 Lint is the supported check: `govard audit run --checks lint --lint-provider govard --mode project --format json` (see `govard-toolbox` ## Audit for the cross-framework matrix). On WordPress:
 
 - `--checks integrity` and `--checks profiler` are **not supported** (exit 1, "framework wordpress does not support ... audit").
-- With Xdebug enabled (the default in many `.govard.yml` files) the profiler check refuses to run; `lint` and `integrity` still do. For the profiler pass `--allow-xdebug`, or turn Xdebug off with `govard debug off` (the error text suggests `govard config set stack.features.xdebug false`, but `config set` rejects that key).
+- With Xdebug enabled (the default in many `.govard.yml` files) the profiler check refuses to run; `lint` and `integrity` still do. For the profiler pass `--allow-xdebug`, or turn Xdebug off with `govard debug off`.
 - Linting a full WordPress tree can take minutes and exits 1 when it reports findings; scope with `--scope diff --base <ref>` for day-to-day use.
 
 ## Cache Management

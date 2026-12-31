@@ -24,10 +24,9 @@ govard capabilities --json   # machine-readable, schema_version 1
   module/DI wiring problems, `govard-integrity` findings); Laravel, Symfony and
   WordPress exit 1 with "does not support integrity audit". **`--checks lint` still needs Docker** and, without it, exits `3`
   pointing at `--checks integrity`.
-  Xdebug is orthogonal to the container: on a host with `stack.features.xdebug`
-  on, the audit refuses to start and asks for `--allow-xdebug` (`govard verify`
-  has the same flag). Pass the flag or turn Xdebug off; this is not a
-  capability failure and the exit code is not `3`.
+  Xdebug only matters to `--checks profiler`, which refuses to start while it is
+  loaded; pass `--allow-xdebug` or run `govard debug off`. `lint` and
+  `integrity` ignore it.
 - Commands that forward their arguments (`govard tool php ...`,
   `govard redis cli ...`) cannot parse `--error-json`; their exit codes are
   unchanged.

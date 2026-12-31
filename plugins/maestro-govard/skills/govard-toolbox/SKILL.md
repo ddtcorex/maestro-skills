@@ -1,6 +1,6 @@
 ---
 name: govard-toolbox
-description: Use when starting or stopping a Govard environment, running container commands, database dump or import, syncing from staging, Xdebug, or a deploy and its rehearsal. Keywords govard up, govard sh, govard deploy.
+description: Use when starting or stopping a Govard environment, running container commands, database dump or import, syncing from staging, Xdebug, or a deploy and its rehearsal, and before docker exec, docker ps or docker logs in a project with a .govard.yml. Keywords govard up, govard sh, govard deploy.
 compatibility: claude, codex, opencode, copilot, dsh, agy
 metadata:
   audience: developers
@@ -59,6 +59,20 @@ govard logs -f
 govard restart
 ```
 
+### Instead of docker exec
+
+Use the Govard command: it knows the container name, the user and the app root.
+
+| Instead of | Use |
+|---|---|
+| `docker exec <project>-php-1 sh -c '...'` | `govard sh -c '...'` (runs as the project user in the app root) |
+| `docker exec -u U -w D -e K=V <project>-php-1 cmd` | `govard env exec -T -u U -w D -e K=V php cmd` |
+| `docker exec <project>-db-1 mariadb ... -e "SQL"` | `govard db query "SQL"` |
+| the same as root, or with SQL on stdin | `govard env exec -T db sh -c 'exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD"' < file.sql` (`mysql` on a MySQL stack) |
+| `docker ps`, `docker logs` | `govard env ps -a`, `govard logs --tail 200 php` |
+
+`govard env exec` takes the compose service name (`php`, `web`, `db`, `redis`) and needs `-T` when there is no terminal. `govard db query` takes its SQL as an argument only and runs as the project user.
+
 ### Database Operations
 
 ```bash
@@ -70,7 +84,7 @@ govard db connect
 govard db query "SELECT * FROM admin_user LIMIT 1"
 
 # Import dump
-govard db import --file backup.sql --drop
+govard db import --file backup.sql --drop      # add -y without a terminal
 
 # Export database
 govard db dump --no-noise -e staging
@@ -109,6 +123,8 @@ govard bootstrap --clone -e staging --no-pii --no-noise --yes
 # Preview plan
 govard bootstrap --clone -e staging --plan
 ```
+
+`govard bootstrap --fresh` first deletes everything in the project directory, `.git` included, except `.govard/` and `.govard.yml`. Run it in an empty directory only.
 
 ## Deployment
 
@@ -181,13 +197,20 @@ govard debug status
 
 # Diagnostics
 govard diag            # alias of `govard doctor`: human-readable health report
-govard diag --json     # machine-readable verdict, one call answers "is this env healthy"
+govard diag --json     # the same report, machine-readable
+govard env ps -a       # state of this project's containers, stopped ones included
 govard diag --fix      # apply safe automatic fixes (--dry-run previews them)
 ```
 
-**Agent guidance:** before chaining `govard ps` / `govard logs` probes, run
-`govard diag --json` once and branch on its result; keep `down && up` escalation for
-diagnosed failures only.
+**Agent guidance:** `diag` checks the host and the configuration, not the project's
+containers: it exits 0 while every one of them is stopped. When something does not answer,
+run `govard env ps -a` first, then `govard logs --tail 200 <service>`, then
+`govard diag --json`. Keep `down && up` for a diagnosed failure.
+
+**Exit codes:** `govard ... | tail` returns the status of `tail`, so a failure looks like a
+success. Use `set -o pipefail`, or write to a file and read it. `--error-json` prints a
+failure as one JSON document; its limits are in
+[references/HOST-WITHOUT-DOCKER.md](references/HOST-WITHOUT-DOCKER.md).
 
 ### Connecting an IDE
 
@@ -211,6 +234,10 @@ If it still doesn't connect: check `govard debug status`, confirm the `XDEBUG_SE
 ## Configuration
 
 Only `.govard.yml` is writable from `govard config set`, and it is never hand-edited to chase drift warnings while a profile layer is active. Read [references/CONFIGURATION.md](references/CONFIGURATION.md) when reading or writing configuration, or when a value comes from an unexpected layer.
+
+## Hooks, custom commands and overrides
+
+Every `govard` command run in a project directory also runs that project's hooks. In a freshly cloned repository run `govard hooks list` first, and pass `--skip-hooks` to leave them out. Read [references/EXTENSIONS.md](references/EXTENSIONS.md) when adding a hook, a project command, a compose override or a web server snippet, or when a command does more than expected.
 
 ## Audit
 
@@ -236,6 +263,7 @@ See bundled documents:
 - [DEPLOYMENT.md](references/DEPLOYMENT.md) - Deploy plan/apply, rehearsal, rollback, bootstrap
 - [AUDIT.md](references/AUDIT.md) - The audit gate per framework: provider, standard, checks, scopes, output
 - [CONFIGURATION.md](references/CONFIGURATION.md) - Layered config files and which one is writable
+- [EXTENSIONS.md](references/EXTENSIONS.md) - Hooks, custom commands, compose and web server overrides
 - [HOST-WITHOUT-DOCKER.md](references/HOST-WITHOUT-DOCKER.md) - Runtime requirement manifest, host-only commands
 - [SANDBOX.md](references/SANDBOX.md) - Sandbox rehearsal target (lifecycle, synthetic remote, seed-once, traps)
 - [VERIFY.md](references/VERIFY.md) - `govard verify` checklist: output contract, framework coverage, remote coverage

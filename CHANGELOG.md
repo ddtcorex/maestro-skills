@@ -6,6 +6,16 @@
 
 - `maestro-guard` asks before a deploy (rule `deploy`) and before a command that destroys data (rule `destroy-data`): Docker volumes, `DROP` and `TRUNCATE`, a recursive `rm` over ssh, and `kubectl`, `helm` and `terraform` removals. An unattended run is refused on these commands.
 
+- `govard-toolbox` names the Govard command to use instead of `docker exec`, `docker ps` and `docker logs`, and has a new reference on hooks, custom commands and overrides.
+
+### Changed
+
+- The Govard skills match Govard 1.85: the Xdebug gate covers the profiler audit only, Laravel media is `storage/app/public`, `media_path` and `frontend.mode` are documented, and fixed sandbox limits are gone.
+
+### Fixed
+
+- `govard-toolbox` said `diag --json` tells whether an environment is healthy. It does not look at containers; `govard env ps -a` does.
+
 ## [7.8.0] - 2026-12-29
 
 ### Added

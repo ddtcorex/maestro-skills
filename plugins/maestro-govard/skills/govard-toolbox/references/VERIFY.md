@@ -265,7 +265,7 @@ govard env up
 govard sandbox up --profile full          # seeds once from the running origin env; see SANDBOX.md for traps
 govard verify --phase 1 --json
 govard verify --phase 2 --remote sandbox --allow-remote-write --json
-govard verify --phase 3 --json            # add --allow-xdebug when the project enables Xdebug
+govard verify --phase 3 --json            # the profiler row needs --allow-xdebug when Xdebug is on
 govard verify --phase 4 --remote sandbox --json   # must record a restorable snapshot
 govard verify --phase 5 --allow-destructive --json
 govard sandbox down --purge
@@ -319,18 +319,18 @@ What this exercise established, so a run can be judged against it:
   not maintenance mode.
 - `db dump -e <remote> --file <path>` writes the file **on the remote**; use
   `--local` to land it on the host. Verify `--no-pii` / `--no-noise` on the dump
-  itself: the table-prefix filter is honored for remote dumps only on frameworks
-  that detect a prefix, so a remote WordPress dump can still contain user tables.
-- `snapshot create -e <remote>` stores the snapshot on the target, inside the
-  release directory it resolved, so it disappears when that release is pruned.
-- `sync --media` on a framework whose media directory does not exist on the
-  target can print an rsync error and still exit 0: read the output, not only
-  the exit code.
-- `open <target> -e sandbox` does not resolve the synthetic remote (it accepts
-  configured remotes only), and `sandbox ssh` opens an interactive shell only:
-  use `remote exec sandbox -- <cmd>` for commands.
+  itself. The table prefix is read from the remote, and `--no-pii` is refused
+  when it cannot be read.
+- `snapshot create -e <remote>` stores the snapshot on the target, under
+  `<deploy path>/shared/.govard/snapshots` on a deploy layout, so a later
+  deploy keeps it.
+- `sync --media` fails when the media directory does not exist on the source. A
+  partial transfer only warns and exits 0, so read the output too.
+- `open <target> -e sandbox` resolves the synthetic remote, and
+  `sandbox ssh -- <cmd>` runs one command and returns its exit status.
 - Remote media paths differ per framework (`pub/media` on Magento 2,
-  `public/media` on Laravel and Symfony, `wp-content/uploads` on WordPress):
+  `storage/app/public` on Laravel, `public/media` on Symfony,
+  `wp-content/uploads` on WordPress, or `media_path` when it is set):
   confirm the path in the plan before a media sync.
 
 ## Output contract
