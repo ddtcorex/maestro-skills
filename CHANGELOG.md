@@ -7,6 +7,7 @@
 - `maestro-guard` asks before a deploy (rule `deploy`) and before a command that destroys data (rule `destroy-data`): Docker volumes, `DROP` and `TRUNCATE`, a recursive `rm` over ssh, and `kubectl`, `helm` and `terraform` removals. An unattended run is refused on these commands.
 
 - `govard-toolbox` names the Govard command to use instead of `docker exec`, `docker ps` and `docker logs`, and has a new reference on hooks, custom commands and overrides.
+- `govard-toolbox` explains how to read the email Mailpit caught: search, text, links, attachments, waiting for a message and safe clean up.
 
 ### Changed
 
