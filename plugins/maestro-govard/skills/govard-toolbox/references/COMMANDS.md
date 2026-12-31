@@ -24,7 +24,7 @@ Run `govard env --help` and `govard up --help` for the current flag set.
 | Command | Purpose | Example |
 | :--- | :--- | :--- |
 | `connect` | MySQL Shell | `govard db connect` |
-| `query` | Run SQL (argument only, not stdin; project user) | `govard db query "SELECT ..."` |
+| `query` | Run SQL from the argument or stdin; `--root` for the local superuser | `govard db query < changes.sql` |
 | `import` | Load SQL | `govard db import --file backup.sql --drop` |
 | `dump` | Save SQL | `govard db dump --no-noise -e staging` |
 | `info` | Connection Info | `govard db info` |
@@ -87,7 +87,7 @@ The name `sandbox` is a synthetic remote (no config block), see [SANDBOX.md](SAN
 ## 8. Project Management
 
 - **`govard project list`**: List all projects
-- **`govard project delete <name>`**: Remove containers, volumes, proxy domains and registry entry; source code stays. Run it before you remove the directory: afterwards the proxy and hosts entries are left behind
+- **`govard project delete <name>`**: Remove containers, volumes, proxy domains and registry entry; source code stays. It also works after the directory is gone (on Govard 1.85.0 and older, run it before you remove the directory). If it reports something it could not remove, run it again
 - **`govard project orphans`**: Show Docker resources that are not in the registry
 - **`govard env cleanup`**: Prune stale compose files and manifests
 
