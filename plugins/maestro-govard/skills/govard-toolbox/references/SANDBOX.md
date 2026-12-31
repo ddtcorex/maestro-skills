@@ -8,7 +8,7 @@ govard sandbox status     # absent | dormant | running (+ profile/PHP from conta
 govard sandbox ssh        # shell into the rehearsal target
 govard deploy --remote sandbox --yes   # rehearse; also db dump -e sandbox, remote exec sandbox -- …, sync -e sandbox
 govard sandbox reset      # wipe deploy dirs (--docroot reshapes); re-seed shared files after
-govard sandbox down       # stop + remove container, keep volumes; --volumes deletes them, --purge also removes image+key+mirror
+govard sandbox down       # stop + remove container, keep volumes; --volumes deletes them (the local environment keeps its own), --purge also removes image+key+mirror
 ```
 
 ## Synthetic remote (nothing is configured, ever)

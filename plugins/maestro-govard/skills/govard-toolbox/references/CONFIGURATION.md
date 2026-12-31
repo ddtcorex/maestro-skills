@@ -30,7 +30,12 @@ stack:
   features:
     xdebug: false
     varnish: false
+media_path: public/uploads    # optional: overrides the framework's media directory
+frontend:                     # optional, Magento only
+  mode: hyva                  # hyva | luma, when the project has both setups
 ```
+
+`media_path` drives `sync --media`, bootstrap and snapshots. The defaults are `pub/media` (Magento 2), `storage/app/public` (Laravel), `public/media` (Symfony) and `wp-content/uploads` (WordPress).
 
 ```bash
 # Auto-config after DB sync (rebuilds app-level config, e.g. Magento's env.php)
@@ -42,3 +47,5 @@ govard config get stack.php_version
 # Write a value, only .govard.yml is writable this way
 govard config set stack.php_version 8.4
 ```
+
+`config set` accepts `project_name`, `framework`, `framework_version`, `domain`, `table_prefix`, `media_path`, `php_version`, `python_version`, `node_version`, `db`, `stack.db_version`, `stack.services.web_server|search|cache|queue` and `deploy.*`; `govard config set --help` has the current list. It refuses `stack.features.*`: use `govard debug on|off` for Xdebug and edit `.govard.yml` for the others. Run `govard env up` afterwards.

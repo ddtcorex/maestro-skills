@@ -12,7 +12,8 @@ Full canonical reference for all Govard subcommands.
 | `down` | Remove project | compose flags pass through; `-v` also removes volumes |
 | `ps` | List containers | compose flags pass through |
 | `logs` | View output | compose flags (`-f`, `--tail`) pass through; Govard adds `--errors` to stream error lines |
-| `restart`, `start`, `stop`, `build`, `exec`, `run`, `cp` | Compose passthrough | e.g. `govard env cp SERVICE:SRC DEST` |
+| `exec` | Run in one service, as any user | `govard env exec -T -u www-data -w /tmp php <cmd>`; `-T` without a terminal |
+| `restart`, `start`, `stop`, `build`, `run`, `cp` | Compose passthrough | e.g. `govard env cp SERVICE:SRC DEST` |
 | `cleanup` | Prune stale compose files and manifests from Govard home | takes no flags |
 | `shell` / `sh` | Interactive shell in the app container | `govard sh -c "<cmd>"` runs one command; see `govard shell --help` |
 
@@ -23,7 +24,7 @@ Run `govard env --help` and `govard up --help` for the current flag set.
 | Command | Purpose | Example |
 | :--- | :--- | :--- |
 | `connect` | MySQL Shell | `govard db connect` |
-| `query` | Run SQL | `govard db query "SELECT ..."` |
+| `query` | Run SQL (argument only, not stdin; project user) | `govard db query "SELECT ..."` |
 | `import` | Load SQL | `govard db import --file backup.sql --drop` |
 | `dump` | Save SQL | `govard db dump --no-noise -e staging` |
 | `info` | Connection Info | `govard db info` |
@@ -80,14 +81,17 @@ The name `sandbox` is a synthetic remote (no config block), see [SANDBOX.md](SAN
 - **`govard lock`**: `generate`, `check`, `diff`
 - **`govard self-update`**: Update installed Govard binaries (`--channel`, `--version`)
 - **`govard upgrade`**: Native framework upgrade pipeline (`--version` is required; `--dry-run` previews)
-- **`govard tunnel`**: Public access tunnel via `cloudflared`
+- **`govard tunnel`**: `start`, `status`, `stop`: public access tunnel via `cloudflared`
+- **`govard try`**: throwaway Mage-OS trial, removed on exit unless `--keep`
 
 ## 8. Project Management
 
 - **`govard project list`**: List all projects
-- **`govard project delete <name>`**: Remove project completely
+- **`govard project delete <name>`**: Remove containers, volumes, proxy domains and registry entry; source code stays. Run it before you remove the directory: afterwards the proxy and hosts entries are left behind
 - **`govard project orphans`**: Show Docker resources that are not in the registry
 - **`govard env cleanup`**: Prune stale compose files and manifests
+
+- **`govard hooks`**: `list`, `add <event>`; **`govard custom list`**: project commands. See [EXTENSIONS.md](EXTENSIONS.md)
 
 ## 9. Auditing (`govard audit`)
 

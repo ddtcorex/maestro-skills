@@ -44,7 +44,7 @@ govard deploy --remote sandbox --yes
 govard sandbox down --purge          # also removes the image, key and mirror
 ```
 
-Sandbox lists come from the recipe; `deploy.settings.sandbox_{packages,extensions,services,tools}` **replace** them. `sandbox reset` wipes the deploy directories (including `shared/`), so re-seed shared files. Details: [SANDBOX.md](references/SANDBOX.md).
+Sandbox lists come from the recipe; `deploy.settings.sandbox_{packages,extensions,services,tools}` **replace** them. `sandbox reset` wipes the deploy directories (including `shared/`), so re-seed shared files. Details: [SANDBOX.md](SANDBOX.md).
 
 > **Deploy preflight:** `govard deploy plan [remote]` is read-only and never connects (`--json` for machine-readable output); `govard deploy check [remote]` connects over ssh and is meant to leave nothing behind on the target (its layout probe uses a scratch directory it removes again). Both accept `--build`, `--artifact-dir`, `--branch`, `--revision` and `--tag`; `check` prints human text only. `plan` reflects the configuration, not `--publish`, `--keep` or `--verify`, which only take effect on a real run. Run them on the host.
 

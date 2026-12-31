@@ -147,8 +147,8 @@ govard config get stack.db_version
 govard tool symfony debug:container --env-vars   # what the app actually resolves
 ```
 
-- The default DB container uses user, password and database `symfony` on host `db`, port `3306`, so a working URL is `mysql://symfony:symfony@db:3306/symfony?serverVersion=<db_version>-MariaDB&charset=utf8mb4`. Match `serverVersion` to `stack.db_version`: the value `govard bootstrap` writes is fixed and may not match it.
-- Mail: the Mailpit host resolves inside the PHP container as `mail` (port `1025`), so use `MAILER_DSN=smtp://mail:1025`. Check what `govard bootstrap` wrote: `mailpit` does not resolve there. UI: `govard open mail`.
+- The default DB container uses user, password and database `symfony` on host `db`, port `3306`, so a working URL is `mysql://symfony:symfony@db:3306/symfony?serverVersion=<db_version>-MariaDB&charset=utf8mb4`. `govard bootstrap` writes `<db_version>-MariaDB` without a patch number, which DBAL 4 refuses: replace it with the running version from `govard db query "SELECT VERSION()"`, for example `11.4.10-MariaDB`.
+- Mail: the Mailpit host resolves inside the PHP container as `mail` (port `1025`), so use `MAILER_DSN=smtp://mail:1025`, which is what `govard bootstrap` writes. UI: `govard open mail`.
 - A committed `.env` is never overwritten.
 
 For env-specific overrides use `GOVARD_ENV=staging govard env up` (loads `.govard.staging.yml`).
