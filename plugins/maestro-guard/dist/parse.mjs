@@ -580,7 +580,15 @@ function unresolvedCommand(toks) {
     }
     return toks.some((t, i) => i > 0 && t.kind === 'word' && RULE_VERBS.has(commandBase(t.text)));
 }
-function buildSegment(source, toks, exhausted) {
+/** A word without the unquoted `)` that closes the group around its command: `master)` in `(git push origin master)`. */
+function withoutGroupEnd(source, tok) {
+    const written = source.slice(tok.start, tok.end);
+    if (tok.kind !== 'word' || written.includes('(') || !/[^)\\]\)+$/.test(written))
+        return tok;
+    return { ...tok, text: tok.text.replace(/\)+$/, '') };
+}
+function buildSegment(source, tokens, exhausted) {
+    const toks = tokens.map((t) => withoutGroupEnd(source, t));
     const argv = toks.map((t) => t.text);
     const verb = argv[0];
     const flags = [];
@@ -1101,8 +1109,7 @@ const COMMAND_LEADS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', '
  * `then rm X`, `{ rm X`, `(rm X)`, `a) rm X`, `f() { rm X` and `V=1 rm X` all run
  * `rm X`. A segment that starts with its command is returned as it is.
  *
- * Only the `locked` rule reads this. The other rules answer such a segment
- * through `ambiguous`, which asks.
+ * The commands come back `ambiguous`, so a rule asks about them.
  */
 export function commandsAfterSyntax(seg) {
     const toks = segmentTokens(seg);
@@ -1245,6 +1252,29 @@ export function substitutedCommands(seg) {
     if (delimiters.some((t) => t.heredocQuoted))
         return bodies;
     return [...bodies, ...shellGroups(seg.heredoc, true).bodies];
+}
+/**
+ * The commands a segment runs out of sight of its own words: behind shell syntax or in a substitution.
+ *
+ * shortcut: `$(case a in a) X;; esac)` is read as ending at `a)`, so `X` is not seen; teach `closingParen` about `case` if that form turns up.
+ */
+export function hiddenSegments(seg, depth = 0) {
+    if (depth >= MAX_WRAP_DEPTH)
+        return [];
+    const inner = substitutedCommands(seg).flatMap((body) => {
+        // The parser hangs the heredoc of an unquoted `$(bash <<EOF` on the outer segment.
+        const parsed = parseCommand(body, depth + 1)
+            .map((s) => (s.raw.includes('<<') && !s.heredoc ? { ...s, heredoc: seg.heredoc } : s));
+        return unwrapSegments(parsed, depth + 1);
+    });
+    const runs = commandsAfterSyntax(seg);
+    if (runs[0] !== seg)
+        inner.push(...runs);
+    return inner.flatMap((s) => [...hiddenSegments(s, depth + 1), s]);
+}
+/** `segs` with the hidden commands of each one in front of it, the order the shell runs them in. */
+export function withHidden(segs) {
+    return segs.flatMap((seg) => [...hiddenSegments(seg), seg]);
 }
 /** The directory after `run`: moved by `cd`, `undefined` when it cannot be read. */
 function directoryAfter(run, dir) {

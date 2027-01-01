@@ -1,5 +1,5 @@
 import { basename, join, normalize, resolve } from 'node:path';
-import { parseCommand, unwrapSegments, commandsAfterSyntax, commandDirs, substitutedCommands, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MAX_WRAP_DEPTH, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
+import { parseCommand, unwrapSegments, commandsAfterSyntax, commandDirs, substitutedCommands, withHidden, extractCommandText, extractPathField, getCommandWorkingDir, stripQuoted, EXEC_WRAPPERS, FIND_ACTION_FLAGS, MAX_WRAP_DEPTH, MENTION_VERBS, OPAQUE_VERBS, SHELL_COMMAND_FLAG, SHELL_VERBS, } from './parse.mjs';
 import { expandHome, isBlockedPath, isOutsideCwd, isRuntimeSpillPath, isWithinTempDir, matchesConfiguredPath, matchesConfiguredPathTarget } from './paths.mjs';
 /**
  * The closed set of rule ids the classifier can emit (the empty id is the
@@ -1327,7 +1327,7 @@ export function classifyAll(ctx) {
     // Parsed once and shared: the tamper check and the rule loop judge the same
     // segments, wrappers already removed.
     const parsed = command !== undefined ? parseCommand(command) : [];
-    const segs = unwrapSegments(parsed);
+    const segs = withHidden(unwrapSegments(parsed));
     // An OPAQUE verb's target may arrive from the segment PIPED into it
     // (`echo <journal> | xargs rm -f`), so the tamper check needs to know whether a
     // guard path was named upstream AND carried here. The parser keeps the operator
