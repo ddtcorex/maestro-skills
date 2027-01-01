@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- `maestro-guard` missed a protected push, a merge, a release, a publish or a secret read hidden in `$(…)`, `<(…)`, backticks, a subshell or a compound command, such as `echo "$(git push origin master)"` or `{ eval '…'; }`. It now judges the commands inside them. A wrapped command that used to pass, such as `(bash -c 'git push origin feat/x')`, now asks.
 - `govard-toolbox` said `diag --json` tells whether an environment is healthy. It does not look at containers; `govard env ps -a` does.
 
 ## [7.8.0] - 2026-12-29

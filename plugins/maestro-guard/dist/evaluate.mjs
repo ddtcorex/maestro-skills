@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { loadGuardConfig, readProjectLayer } from './config.mjs';
-import { segmentDirs, targetRepos } from './repos.mjs';
+import { hiddenDirs, targetRepos } from './repos.mjs';
 import { checkPushes } from './push-check.mjs';
-import { extractCommandText, parseCommand, unwrapSegments } from './parse.mjs';
+import { extractCommandText, parseCommand, unwrapSegments, withHidden } from './parse.mjs';
 import { classifyAll } from './rules.mjs';
 import { decide, renderReason } from './decide.mjs';
 import { redact } from './redact.mjs';
@@ -40,8 +40,9 @@ export async function evaluateCall(call, opts = {}) {
     const cfg = config;
     const classifyFn = opts.classifyAllFn ?? classifyAll;
     const command = extractCommandText(call.args);
-    const segs = command === undefined ? [] : unwrapSegments(parseCommand(command));
-    const dirs = segmentDirs(segs, cwd);
+    const written = command === undefined ? [] : unwrapSegments(parseCommand(command));
+    const segs = withHidden(written);
+    const dirs = hiddenDirs(written, cwd);
     const verdicts = classifyFn({
         tool: call.tool,
         args: call.args,

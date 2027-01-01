@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { extractCommandText, extractPathField, parseCommand, unwrapSegments } from './parse.mjs';
+import { extractCommandText, extractPathField, hiddenSegments, parseCommand, unwrapSegments } from './parse.mjs';
 import { repoRoot } from './config.mjs';
 const OPERATORS = new Set(['&&', '||', ';', '|']);
 const SHELL_VERBS = new Set(['ash', 'bash', 'busybox', 'dash', 'ksh', 'sh', 'zsh']);
@@ -74,6 +74,17 @@ export function segmentDirs(segs, cwd) {
                 return undefined;
         }
         return cur;
+    });
+}
+/** The directory of each segment of `withHidden(segs)`. A hidden command starts where its segment does, before any `git -C`. */
+export function hiddenDirs(segs, cwd) {
+    const dirs = segmentDirs(segs, cwd);
+    return segs.flatMap((seg, i) => {
+        const hidden = hiddenSegments(seg);
+        if (hidden.length === 0)
+            return [dirs[i]];
+        const start = segmentDirs([...segs.slice(0, i), { ...seg, verb: undefined }], cwd)[i];
+        return [...segmentDirs(hidden, start), dirs[i]];
     });
 }
 function hasUnreadableGitC(seg) {

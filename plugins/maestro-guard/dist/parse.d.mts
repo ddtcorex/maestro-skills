@@ -162,12 +162,19 @@ export declare function unwrapSegments(segs: Segment[], depth?: number): Segment
  * `then rm X`, `{ rm X`, `(rm X)`, `a) rm X`, `f() { rm X` and `V=1 rm X` all run
  * `rm X`. A segment that starts with its command is returned as it is.
  *
- * Only the `locked` rule reads this. The other rules answer such a segment
- * through `ambiguous`, which asks.
+ * The commands come back `ambiguous`, so a rule asks about them.
  */
 export declare function commandsAfterSyntax(seg: Segment): Segment[];
 /** The command lines a segment runs through a substitution, in its words or in a heredoc the shell expands. */
 export declare function substitutedCommands(seg: Segment): string[];
+/**
+ * The commands a segment runs out of sight of its own words: behind shell syntax or in a substitution.
+ *
+ * shortcut: `$(case a in a) X;; esac)` is read as ending at `a)`, so `X` is not seen; teach `closingParen` about `case` if that form turns up.
+ */
+export declare function hiddenSegments(seg: Segment, depth?: number): Segment[];
+/** `segs` with the hidden commands of each one in front of it, the order the shell runs them in. */
+export declare function withHidden(segs: Segment[]): Segment[];
 /**
  * The directory each command of `segs` runs in, one entry per segment that
  * `unwrap` returns. Unlike `segmentDirs` it follows a `cd` behind shell syntax or

@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { extractCommandText, extractPathField, parseCommand, unwrapSegments, type Segment } from './parse.js'
+import { extractCommandText, extractPathField, hiddenSegments, parseCommand, unwrapSegments, type Segment } from './parse.js'
 import { repoRoot } from './config.js'
 
 const OPERATORS = new Set(['&&', '||', ';', '|'])
@@ -68,6 +68,17 @@ export function segmentDirs(segs: Segment[], cwd?: string): Array<string | undef
       if (seg.argv.includes('-C')) return undefined
     }
     return cur
+  })
+}
+
+/** The directory of each segment of `withHidden(segs)`. A hidden command starts where its segment does, before any `git -C`. */
+export function hiddenDirs(segs: Segment[], cwd?: string): Array<string | undefined> {
+  const dirs = segmentDirs(segs, cwd)
+  return segs.flatMap((seg, i) => {
+    const hidden = hiddenSegments(seg)
+    if (hidden.length === 0) return [dirs[i]]
+    const start = segmentDirs([...segs.slice(0, i), { ...seg, verb: undefined }], cwd)[i]
+    return [...segmentDirs(hidden, start), dirs[i]]
   })
 }
 

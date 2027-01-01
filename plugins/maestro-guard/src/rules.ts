@@ -6,6 +6,7 @@ import {
   commandsAfterSyntax,
   commandDirs,
   substitutedCommands,
+  withHidden,
   extractCommandText,
   extractPathField,
   getCommandWorkingDir,
@@ -1375,7 +1376,7 @@ export function classifyAll(ctx: ClassifyContext): Verdict[] {
   // Parsed once and shared: the tamper check and the rule loop judge the same
   // segments, wrappers already removed.
   const parsed = command !== undefined ? parseCommand(command) : []
-  const segs = unwrapSegments(parsed)
+  const segs = withHidden(unwrapSegments(parsed))
   // An OPAQUE verb's target may arrive from the segment PIPED into it
   // (`echo <journal> | xargs rm -f`), so the tamper check needs to know whether a
   // guard path was named upstream AND carried here. The parser keeps the operator
